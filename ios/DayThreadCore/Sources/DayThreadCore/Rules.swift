@@ -1,0 +1,266 @@
+// DayThread rules. The model drafts; this code checks every source ID; a person decides what's true.
+// web/src/rules.ts implements the same rules for the receiving page.
+import Foundation
+
+public enum SourceKind: String, Codable, Sendable { case note, photo }
+
+/// A note or photo. IDs (N1…, P1…) are assigned by the app, never by the model.
+public struct Source: Codable, Equatable, Identifiable, Sendable {
+  public var id: String
+  public var kind: SourceKind
+  // note
+  public var time: String?
+  public var text: String?
+  // photo
+  public var boardText: String?
+  public var dateVisible: String?
+  public var route: String?
+  public var imageJpegBase64: String?
+
+  public static func note(_ id: String, time: String, text: String) -> Source {
+    Source(id: id, kind: .note, time: time, text: text)
+  }
+
+  public static func photo(_ id: String, boardText: String, dateVisible: String?, route: String, imageJpegBase64: String?) -> Source {
+    Source(id: id, kind: .photo, boardText: boardText, dateVisible: dateVisible, route: route, imageJpegBase64: imageJpegBase64)
+  }
+}
+
+public struct Entry: Codable, Equatable, Hashable, Sendable {
+  public var time: String
+  public var text: String
+  public var sources: [String]
+  public init(time: String, text: String, sources: [String]) {
+    self.time = time; self.text = text; self.sources = sources
+  }
+}
+
+public struct Reported: Codable, Equatable, Hashable, Sendable {
+  public var text: String
+  public var source: String
+  public init(text: String, source: String) { self.text = text; self.source = source }
+}
+
+public enum CauseReview: String, Codable, Sendable { case none, supports, doesNotSupport }
+
+public struct Cause: Codable, Equatable, Sendable {
+  public var claim: String?
+  public var source: String?
+  public var review: CauseReview
+  public init(claim: String? = nil, source: String? = nil, review: CauseReview = .none) {
+    self.claim = claim; self.source = source; self.review = review
+  }
+  public static let unknown = Cause()
+}
+
+public enum CauseState: String, Codable, Sendable { case unknown, not_verified, confirmed }
+
+public struct ParseResult<T: Sendable>: Sendable {
+  public var items: [T] = []
+  public var unresolved: [String] = []
+  public var dropped = 0
+}
+
+private func splitIds(_ raw: String) -> [String] {
+  raw.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map { $0.uppercased() }.filter { !$0.isEmpty }
+}
+
+private func cleanLine(_ line: Substring) -> String {
+  var s = line.trimmingCharacters(in: .whitespaces)
+  if let first = s.first, "-*•".contains(first) { s = String(s.dropFirst()).trimmingCharacters(in: .whitespaces) }
+  return s.trimmingCharacters(in: CharacterSet(charactersIn: "`"))
+}
+
+private func isTime(_ s: String) -> Bool {
+  s.range(of: #"^\d{1,2}:\d{2}$"#, options: .regularExpression) != nil
+}
+
+/// Draft lines: `ENTRY|HH:MM|text|N1` and `REPORTED|text|N4`. Cause lines are ignored: code owns the cause.
+public func parseDraft(_ output: String, knownIds: Set<String>) -> (entries: ParseResult<Entry>, reported: ParseResult<Reported>) {
+  var entries = ParseResult<Entry>()
+  var reported = ParseResult<Reported>()
+  for raw in output.split(separator: "\n") {
+    let line = cleanLine(raw)
+    if line.isEmpty { continue }
+    let parts = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    let tag = parts.first?.uppercased()
+    if tag == "ENTRY", parts.count >= 4, isTime(parts[1]), !parts[2].isEmpty {
+      let ids = splitIds(parts[3])
+      let bad = ids.filter { !knownIds.contains($0) }
+      if ids.isEmpty || !bad.isEmpty {
+        entries.unresolved += bad; entries.dropped += 1; continue
+      }
+      entries.items.append(Entry(time: parts[1], text: parts[2], sources: ids))
+    } else if tag == "REPORTED", parts.count >= 3, !parts[1].isEmpty {
+      guard let id = splitIds(parts[2]).first, knownIds.contains(id) else {
+        if let id = splitIds(parts[2]).first { reported.unresolved.append(id) }
+        reported.dropped += 1; continue
+      }
+      reported.items.append(Reported(text: parts[1], source: id))
+    } else if tag == "ENTRY" {
+      entries.dropped += 1
+    } else if tag == "REPORTED" {
+      reported.dropped += 1
+    }
+  }
+  return (entries, reported)
+}
+
+public struct Answer: Codable, Equatable, Sendable {
+  public struct Supported: Codable, Equatable, Hashable, Sendable { public var text: String; public var sources: [String] }
+  public var supported: [Supported] = []
+  public var unknown: [String] = []
+}
+
+/// Question lines: `SUPPORTED|text|N1,N2,P1` and `UNKNOWN|text`.
+public func parseAnswer(_ output: String, knownIds: Set<String>) -> (answer: Answer, unresolved: [String], dropped: Int) {
+  var answer = Answer()
+  var unresolved: [String] = []
+  var dropped = 0
+  for raw in output.split(separator: "\n") {
+    let line = cleanLine(raw)
+    let parts = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    let tag = parts.first?.uppercased()
+    if tag == "SUPPORTED", parts.count >= 3, !parts[1].isEmpty {
+      let ids = splitIds(parts[2])
+      let bad = ids.filter { !knownIds.contains($0) }
+      if ids.isEmpty || !bad.isEmpty { unresolved += bad; dropped += 1; continue }
+      answer.supported.append(.init(text: parts[1], sources: ids))
+    } else if tag == "UNKNOWN", parts.count >= 2, !parts[1].isEmpty {
+      answer.unknown.append(parts[1])
+    }
+  }
+  return (answer, unresolved, dropped)
+}
+
+/// Photo lines: `TEXT|verbatim` and `DATE|none` (or what is visible).
+public func parsePhoto(_ output: String) -> (boardText: String, dateVisible: String?)? {
+  var boardText: String?
+  var dateVisible: String?
+  for raw in output.split(separator: "\n") {
+    let line = cleanLine(raw)
+    guard let bar = line.firstIndex(of: "|") else { continue }
+    let tag = line[..<bar].trimmingCharacters(in: .whitespaces).uppercased()
+    let value = line[line.index(after: bar)...].trimmingCharacters(in: .whitespaces)
+      .trimmingCharacters(in: CharacterSet(charactersIn: "\"'“”"))
+    if tag == "TEXT", !value.isEmpty { boardText = value }
+    if tag == "DATE" {
+      let none = value.isEmpty || value.range(of: #"^(none|no|n/a|not visible)\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+      dateVisible = none ? nil : value
+    }
+  }
+  guard let boardText else { return nil }
+  return (boardText, dateVisible)
+}
+
+/// Code owns the cause. Only a person's "Supports" review on an attached source confirms it.
+public func causeState(_ cause: Cause, reported: [Reported]) -> CauseState {
+  if cause.claim != nil, cause.source != nil, cause.review == .supports { return .confirmed }
+  if !reported.isEmpty || cause.claim != nil { return .not_verified }
+  return .unknown
+}
+
+public func causeLabel(_ cause: Cause, reported: [Reported]) -> String {
+  switch causeState(cause, reported: reported) {
+  case .confirmed: return "Cause: \(cause.claim ?? "") (\(cause.source ?? ""), confirmed at review)"
+  case .not_verified: return "Cause: not verified"
+  case .unknown: return "Cause of the wait: Unknown — no source"
+  }
+}
+
+/// Approve is blocked while a cause claim has no source attached, or its source has not been reviewed.
+public func approveBlocker(_ cause: Cause) -> String? {
+  if cause.claim != nil, cause.source == nil { return "Attach a source for review, or keep Unknown." }
+  if cause.claim != nil, let s = cause.source, cause.review == .none { return "Open \(s) beside the cause and mark it." }
+  return nil
+}
+
+/// A source marked "Doesn't support" sends the cause back to Unknown.
+public func reviewCause(_ cause: Cause, _ review: CauseReview) -> Cause {
+  if review == .doesNotSupport { return .unknown }
+  var c = cause; c.review = review; return c
+}
+
+public struct Checks: Codable, Equatable, Sendable {
+  public var notesLinked: Int
+  public var notesTotal: Int
+  public var photosLinked: Int
+  public var photosTotal: Int
+  public var unresolvedIds: Int
+  public var droppedLines: Int
+}
+
+/// Measured at publish and stored with the revision: the proof the record's links resolve.
+public func computeChecks(sources: [Source], entries: [Entry], reported: [Reported], cause: Cause,
+                          unresolvedIds: Int, droppedLines: Int) -> Checks {
+  let ids = Set(sources.map(\.id))
+  var linked = Set<String>()
+  entries.forEach { $0.sources.filter(ids.contains).forEach { linked.insert($0) } }
+  reported.filter { ids.contains($0.source) }.forEach { linked.insert($0.source) }
+  if let s = cause.source, ids.contains(s) { linked.insert(s) }
+  let notes = sources.filter { $0.kind == .note }
+  let photos = sources.filter { $0.kind == .photo }
+  return Checks(notesLinked: notes.filter { linked.contains($0.id) }.count, notesTotal: notes.count,
+                photosLinked: photos.count, photosTotal: photos.count,
+                unresolvedIds: unresolvedIds, droppedLines: droppedLines)
+}
+
+public let fixedQuestion = "What supports the delivery entry, and what remains unknown?"
+
+public func sourceListForPrompt(_ sources: [Source]) -> String {
+  sources.map { s in
+    switch s.kind {
+    case .note: return "\(s.id) (note): \(s.time ?? "") \(s.text ?? "")"
+    case .photo:
+      let date = s.dateVisible.map { "Date visible: \($0)." } ?? "No date or time visible, so it cannot support timing."
+      return "\(s.id) (photo of a board): reads \"\(s.boardText ?? "")\". \(date)"
+    }
+  }.joined(separator: "\n")
+}
+
+public let draftInstructions = """
+You turn a construction superintendent's field notes into daily log entries.
+Reply with lines only, no other text:
+ENTRY|HH:MM|<what was observed, short, past tense>|<note ID>
+REPORTED|<what someone said or reported, attributed>|<note ID>
+Rules: one ENTRY per observed event, using the note's own time. Use only the note IDs given.
+Never state a cause, a fault or a duration that no note states. If a note records what someone said, write a REPORTED line, not a fact.
+"""
+
+public func draftPrompt(notes: [Source]) -> String {
+  "Notes:\n" + notes.filter { $0.kind == .note }.map { "\($0.id): \($0.time ?? "") \($0.text ?? "")" }.joined(separator: "\n")
+}
+
+public func questionPrompt(entries: [Entry], reported: [Reported], causeText: String, sources: [Source]) -> String {
+  let entryLines = entries.map { "\($0.time) \($0.text) [\($0.sources.joined(separator: ","))]" }.joined(separator: "\n")
+  let reportedLines = reported.map { "Reported: \($0.text) [\($0.source)]" }.joined(separator: "\n")
+  return """
+  You answer questions about a construction daily log using only the listed sources.
+  Reply with lines only, no other text:
+  SUPPORTED|<what the sources support>|<source IDs, comma separated>
+  UNKNOWN|<what no source establishes>
+  Use only these source IDs. A report of what someone said is not a verified cause.
+
+  Sources:
+  \(sourceListForPrompt(sources))
+
+  Log entries:
+  \(entryLines)
+  \(reportedLines)
+  \(causeText)
+
+  Question: \(fixedQuestion)
+  """
+}
+
+public let photoPrompt = """
+This is a photo of a site board. Transcribe only the words written on it, exactly. Then say whether any date or time is visible.
+Reply with two lines only:
+TEXT|<the exact words on the board>
+DATE|none   (or DATE|<the date or time exactly as written>)
+Do not guess when it was written or why.
+"""
+
+/// The badge text comes from the response's model version, never from a setting.
+public let appleSystemModelVersion = "apple-foundation-models-system-language-model"
+public func isOnDevice(modelVersion: String) -> Bool { modelVersion == appleSystemModelVersion }

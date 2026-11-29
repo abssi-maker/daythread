@@ -1,0 +1,29 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Approved records are readable by anyone with the link (judges, the project manager).
+    match /records/{recordId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly(['title', 'demo', 'latestRevision', 'updatedAt']);
+
+      // Revisions are append-only: a published revision never changes.
+      match /revisions/{rev} {
+        allow read: if true;
+        allow create: if request.auth != null && request.resource.size() < 1000000;
+        allow update, delete: if false;
+      }
+
+      // The manager asks for a source; the superintendent's app marks it answered.
+      match /requests/{requestId} {
+        allow read: if true;
+        allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['line', 'ask', 'status', 'createdAt'])
+          && request.resource.data.status == 'open'
+          && request.resource.data.ask is string && request.resource.data.ask.size() < 200;
+        allow update: if request.auth != null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answeredInRevision']);
+      }
+    }
+  }
+}

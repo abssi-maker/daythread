@@ -1,0 +1,19 @@
+# Xcode
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.swiftpm/
+.build/
+
+# Firebase config (per-developer; never commit)
+GoogleService-Info.plist
+web/.env
+web/.env.local
+
+# Node
+node_modules/
+web/dist/
+.firebase/
+
+.DS_Store
