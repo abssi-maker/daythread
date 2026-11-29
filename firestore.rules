@@ -10,7 +10,8 @@ service cloud.firestore {
       // Revisions are append-only: a published revision never changes.
       match /revisions/{rev} {
         allow read: if true;
-        allow create: if request.auth != null && request.resource.size() < 1000000;
+        // Firestore itself caps a document at 1 MiB (the photo is downscaled to fit).
+        allow create: if request.auth != null && request.resource.data.number is int;
         allow update, delete: if false;
       }
 

@@ -1,6 +1,6 @@
 import "./style.css";
 import { askQuestion, type AskResult } from "./ai";
-import { askForSource, watchRecord, watchRequests, type Revision, type SourceRequest } from "./record";
+import { askForSource, seedTestRecord, watchRecord, watchRequests, type Revision, type SourceRequest } from "./record";
 import { causeLabel, causeState, FIXED_QUESTION, type Source } from "./rules";
 
 const recordId = new URLSearchParams(location.search).get("r") || "bay-b-tuesday";
@@ -43,7 +43,8 @@ function render() {
     </header>
     <p class="label">Manager's record</p>
     <h1>${esc(rev.title)}</h1>
-    <p class="muted">Revision ${rev.number} · approved by the superintendent</p>
+    <p class="muted">Revision ${rev.number} · ${rev.seeded ? "test seed written by this browser" : "approved by the superintendent"}</p>
+    ${rev.seeded ? `<div class="notice">Test record: seeded from the browser to check the setup, not published by the iPhone.</div>` : ""}
 
     ${answeredReq ? `<div class="notice ok">Request answered in revision ${rev.number}: ${esc(answeredReq.ask)}</div>` : ""}
 
@@ -147,6 +148,12 @@ function openSource(s?: Source) {
     <button class="primary" id="close">Close</button>`;
   sheet.querySelector("#close")!.addEventListener("click", () => sheet.close());
   sheet.showModal();
+}
+
+if (new URLSearchParams(location.search).get("seed") === "1") {
+  seedTestRecord(recordId).catch((e) => {
+    app.innerHTML = `<main class="page"><p class="notice err">Seeding failed: ${esc(e instanceof Error ? e.message : String(e))}</p></main>`;
+  });
 }
 
 watchRecord(

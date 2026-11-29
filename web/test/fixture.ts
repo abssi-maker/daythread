@@ -1,17 +1,8 @@
-import type { NoteSource, PhotoSource } from "../src/rules";
+import type { PhotoSource } from "../src/rules";
+import { N1, N2, N3, N4, P1 as SEED_P1 } from "../src/demo";
 
-// Demo data: fictional job and people, staged photo.
-export const N1: NoteSource = { id: "N1", kind: "note", time: "14:10", text: "crew waiting for delivery at Bay B" };
-export const N2: NoteSource = { id: "N2", kind: "note", time: "14:35", text: "unloading began at Bay B" };
-export const N3: NoteSource = { id: "N3", kind: "note", time: "15:00", text: "crew resumed framing" };
-export const N4: NoteSource = { id: "N4", kind: "note", time: "13:50", text: "supplier called: truck held at their yard" };
-export const P1: PhotoSource = {
-  id: "P1",
-  kind: "photo",
-  boardText: "Bay B — delivery pending",
-  dateVisible: null,
-  route: "fixture",
-};
+export { N1, N2, N3, N4 };
+export const P1: PhotoSource = { ...SEED_P1, route: "fixture" };
 
 // Recorded shapes of model output used to test the parser and checks (not live model results).
 export const DRAFT_REV1 = `ENTRY|14:10|Crew waiting for delivery|N1

@@ -7,10 +7,12 @@ import {
   orderBy,
   query,
   serverTimestamp,
+  setDoc,
   type Timestamp,
 } from "firebase/firestore";
+import { N1, N2, N3, P1, REV1_ENTRIES } from "./demo";
 import { db, signedIn } from "./firebase";
-import type { Cause, Checks, Entry, Reported, Source } from "./rules";
+import { computeChecks, type Cause, type Checks, type Entry, type Reported, type Source } from "./rules";
 
 // Firestore shape written by the iOS app at publish (approved revisions only).
 export interface RouteLog {
@@ -30,6 +32,7 @@ export interface Revision {
   checks: Checks;
   answersRequest?: string | null;
   publishedAt?: Timestamp;
+  seeded?: boolean; // test revision written by the browser, not published by the iPhone
 }
 
 export interface SourceRequest {
@@ -57,6 +60,31 @@ export function watchRequests(recordId: string, onRequests: (reqs: SourceRequest
   return onSnapshot(query(collection(db, "records", recordId, "requests"), orderBy("createdAt")), (snap) =>
     onRequests(snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<SourceRequest, "id">) }))),
   );
+}
+
+/** Testing without an iPhone: writes revision 1 of the demo log to a `test-…` record, labelled as seeded. */
+export async function seedTestRecord(recordId: string) {
+  if (!recordId.startsWith("test-")) throw new Error("Seeding only works on a record ID starting with test-.");
+  await signedIn;
+  const record = doc(db, "records", recordId);
+  const existing = await getDoc(record);
+  if (existing.data()?.latestRevision) return;
+  const sources = [N1, N2, N3, P1];
+  const cause: Cause = { claim: null, source: null, review: "none" };
+  const revision: Revision = {
+    number: 1,
+    title: "Bay B — Tuesday (test seed)",
+    entries: REV1_ENTRIES,
+    reported: [],
+    cause,
+    sources,
+    routes: [],
+    checks: computeChecks(sources, REV1_ENTRIES, [], cause, 0, 0),
+    answersRequest: null,
+    seeded: true,
+  };
+  await setDoc(doc(db, "records", recordId, "revisions", "1"), { ...revision, publishedAt: serverTimestamp() });
+  await setDoc(record, { title: revision.title, demo: true, latestRevision: 1, updatedAt: serverTimestamp() });
 }
 
 export async function askForSource(recordId: string, line: string, ask: string) {

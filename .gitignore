@@ -17,3 +17,4 @@ web/dist/
 .firebase/
 
 .DS_Store
+.logs/

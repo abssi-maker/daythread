@@ -20,7 +20,7 @@ final class AIService {
   /// and short (local requests must stay under 4,096 tokens and run in the foreground).
   private func hybridSession(instructions: String?) -> GenerativeModelSession {
     ai.generativeModelSession(
-      model: .hybridModel(primary: systemModel, secondary: cloudModel),
+      model: HybridModel(primary: systemModel, secondary: cloudModel),
       instructions: instructions
     )
   }
