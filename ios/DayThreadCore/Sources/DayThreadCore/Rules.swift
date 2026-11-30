@@ -102,7 +102,18 @@ public func parseDraft(_ output: String, knownIds: Set<String>, notes: [Source] 
       if ids.isEmpty || !bad.isEmpty {
         entries.unresolved += bad; entries.dropped += 1; continue
       }
-      entries.items.append(Entry(time: parts[1], text: parts[2], sources: ids))
+      var sources = ids
+      if !notes.isEmpty {
+        // An entry carries its note's time. If the cited note has another time, code relinks it to the one note
+        // with that time, or drops the line: a valid ID on the wrong note is still a wrong source.
+        let cited = notes.filter { ids.contains($0.id) }
+        if cited.contains(where: { $0.time != nil && $0.time != parts[1] }) {
+          let sameTime = notes.filter { $0.kind == .note && $0.time == parts[1] }
+          guard sameTime.count == 1 else { entries.dropped += 1; continue }
+          sources = [sameTime[0].id]
+        }
+      }
+      entries.items.append(Entry(time: parts[1], text: parts[2], sources: sources))
     } else if tag == "REPORTED", parts.count >= 3, !parts[1].isEmpty {
       guard let id = splitIds(parts[2]).first, knownIds.contains(id) else {
         if let id = splitIds(parts[2]).first { reported.unresolved.append(id) }
@@ -241,12 +252,11 @@ REPORTED|what someone said|note ID
 Write one ENTRY per note that records something seen, using that note's time. Write a REPORTED line only for a note where someone said, called or reported something; otherwise never write REPORTED.
 Never state a cause, a fault or a duration that no note states. Use only the note IDs given.
 
-Example notes:
-N1: 09:05 concrete truck arrived at gate 2
-N2: 09:40 inspector said rebar spacing is fine
-Example reply:
-ENTRY|09:05|Concrete truck arrived at gate 2|N1
-REPORTED|Inspector said rebar spacing is fine|N2
+Format example only (these are not today's notes, never copy them):
+X1: 09:05 concrete truck arrived at gate 2
+X2: 09:40 inspector said rebar spacing is fine
+ENTRY|09:05|Concrete truck arrived at gate 2|X1
+REPORTED|Inspector said rebar spacing is fine|X2
 """
 
 public func draftPrompt(notes: [Source]) -> String {

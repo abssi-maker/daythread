@@ -82,4 +82,11 @@ final class RulesTests: XCTestCase {
     XCTAssertEqual(r.reported.items.map(\.source), ["N4"])
     XCTAssertEqual(r.reported.dropped, 1)
   }
+
+  func testEntryOnTheWrongNoteIsRelinkedByTime() {
+    let notes: [Source] = [.note("N2", time: "14:35", text: "unloading began at Bay B"),
+                           .note("N3", time: "15:00", text: "crew resumed framing")]
+    let r = parseDraft("ENTRY|15:00|Crew resumed framing|N2", knownIds: ["N2", "N3"], notes: notes)
+    XCTAssertEqual(r.entries.items.first?.sources, ["N3"])
+  }
 }
