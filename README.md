@@ -28,10 +28,10 @@
 
 <table>
   <tr>
-    <td><img src="docs/screenshots/1-thread.png" width="200" alt="The drafted log: each entry stitched to its note, the thread frays into Unknown" /></td>
+    <td><img src="docs/screenshots/1-thread.png" width="200" alt="The drafted log, offline: each entry stitched to its note, and an open question where no note says why" /></td>
     <td><img src="docs/screenshots/2-source.png" width="200" alt="Tap a source: the original note, unchanged" /></td>
-    <td><img src="docs/screenshots/3-photo.png" width="200" alt="The board photo, read by Gemini when the phone is back online" /></td>
-    <td><img src="docs/screenshots/4-review.png" width="200" alt="Review: a valid ID that doesn't support the claim goes back to Unknown" /></td>
+    <td><img src="docs/screenshots/3-photo.png" width="200" alt="Back online: the board photo goes to Gemini, because Apple's on-device model reads text only" /></td>
+    <td><img src="docs/screenshots/4-review.png" width="200" alt="Review: N3 beside the claim; a valid ID that doesn't support it sends the cause back to an open question" /></td>
   </tr>
   <tr>
     <td align="center"><sub>Drafted on the iPhone, offline</sub></td>
@@ -41,7 +41,7 @@
   </tr>
 </table>
 
-<p align="center"><img src="docs/screenshots/5-web.png" width="820" alt="Sam's page in Chrome: the same record, questions answered by Gemini Nano in the browser" /></p>
+<p align="center"><img src="docs/screenshots/5-web.png" width="820" alt="Sam's page in Chrome: the same record, live, with questions answered by Gemini Nano in the browser or by Gemini" /></p>
 
 ---
 
