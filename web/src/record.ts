@@ -73,7 +73,7 @@ export async function seedTestRecord(recordId: string) {
   const cause: Cause = { claim: null, source: null, review: "none" };
   const revision: Revision = {
     number: 1,
-    title: "Bay B — Tuesday (test seed)",
+    title: "Bay B — Tuesday",
     entries: REV1_ENTRIES,
     reported: [],
     cause,

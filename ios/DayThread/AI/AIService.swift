@@ -4,6 +4,7 @@ import UIKit
 
 /// One AI result and the model that actually produced it, read from the response.
 struct AIResult {
+  let id = UUID()
   let text: String
   let modelVersion: String // response.rawResponse.modelVersion
   var onDevice: Bool { isOnDevice(modelVersion: modelVersion) }

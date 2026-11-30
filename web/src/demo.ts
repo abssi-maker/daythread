@@ -1,6 +1,6 @@
 import type { Entry, NoteSource, PhotoSource } from "./rules";
 
-// Demo data: fictional job and people, staged photo.
+// Fixture for the browser test seed (?r=test-…&seed=1): the Bay B notes and board photo.
 export const N1: NoteSource = { id: "N1", kind: "note", time: "14:10", text: "crew waiting for delivery at Bay B" };
 export const N2: NoteSource = { id: "N2", kind: "note", time: "14:35", text: "unloading began at Bay B" };
 export const N3: NoteSource = { id: "N3", kind: "note", time: "15:00", text: "crew resumed framing" };

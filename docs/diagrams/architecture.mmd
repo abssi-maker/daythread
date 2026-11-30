@@ -1,0 +1,28 @@
+flowchart LR
+  subgraph PHONE["Dana's iPhone · SwiftUI · iOS 26"]
+    direction TB
+    N["Field notes N1–N4<br/>board photo P1<br/><i>IDs assigned by code</i>"] --> H{{"HybridModel<br/>1. Apple system model<br/>2. Gemini"}}
+    H -->|"text · works offline"| AFM["Apple Foundation Model<br/>on device"]
+    H -->|"photo · or no local model"| G1["Gemini<br/>cloud"]
+    AFM --> CK["Code checks every source ID<br/>no source ⇒ Unknown"]
+    G1 --> CK
+    CK --> RV["Dana reviews each line<br/>beside its source"]
+  end
+  RV -->|"approved revision"| FS[("Firestore<br/>append-only revisions<br/>source requests")]
+  subgraph WEB["Sam's browser · Chrome"]
+    direction TB
+    PG["Record page<br/>live updates"] --> Q{{"PREFER_ON_DEVICE"}}
+    Q -->|"Gemini Nano ready"| NANO["Gemini Nano<br/>in Chrome"]
+    Q -->|"no local model"| G2["Gemini<br/>cloud"]
+    PG --> OU{{"ONLY_IN_CLOUD"}}
+    OU --> G3["Gemini<br/>owner update"]
+  end
+  FS -->|"live"| PG
+  PG -->|"Ask Dana for a source"| FS
+  FS -.->|"request"| RV
+  classDef dev fill:#e3f4ec,stroke:#0e7c5a,color:#0b3d2c
+  classDef cloud fill:#e8eafd,stroke:#4052d6,color:#1c2470
+  classDef store fill:#f4f2ec,stroke:#8a8780,color:#222
+  class AFM,NANO dev
+  class G1,G2,G3 cloud
+  class FS store

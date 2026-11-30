@@ -1,0 +1,15 @@
+flowchart TD
+  T["An AI task"] --> K{"What is it?"}
+  K -->|"draft or question from typed notes · iPhone"| A{"Apple model ready?"}
+  A -->|"yes"| D1["On this iPhone<br/>works with no signal"]
+  A -->|"no: off, not eligible, downloading"| C1["Gemini<br/>reason shown from the SDK"]
+  K -->|"read the board photo"| C2["Gemini<br/>on-device path is text only;<br/>waits for signal, then sends itself"]
+  K -->|"question about the open record · browser"| B{"Gemini Nano in Chrome?"}
+  B -->|"yes"| D2["In this browser<br/>instant, stays on the laptop"]
+  B -->|"no: Android phone, other browser"| C3["Gemini<br/>same code, automatic fallback"]
+  K -->|"owner update · browser"| C4["Gemini on purpose<br/>polished writing; only the<br/>approved revision is sent"]
+  D1 & C1 & C2 & D2 & C3 & C4 --> E["Route read from the response<br/>modelVersion · inferenceSource<br/>shown on the result, never from a setting"]
+  classDef dev fill:#e3f4ec,stroke:#0e7c5a,color:#0b3d2c
+  classDef cloud fill:#e8eafd,stroke:#4052d6,color:#1c2470
+  class D1,D2 dev
+  class C1,C2,C3,C4 cloud

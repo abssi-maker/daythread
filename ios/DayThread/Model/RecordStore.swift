@@ -30,11 +30,19 @@ final class RecordStore: ObservableObject {
   @Published private(set) var entries: [Entry] = []
   @Published private(set) var reported: [Reported] = []
   @Published private(set) var cause = Cause.unknown
+  /// Sources opened beside the cause and marked "Doesn't support" (kept so the record shows they were checked).
+  @Published private(set) var rejected: [String] = []
   @Published private(set) var draftResult: AIResult?
   @Published private(set) var photoResult: AIResult?
   @Published private(set) var answer: Answer?
   @Published private(set) var answerResult: AIResult?
   @Published private(set) var busy: String?
+  /// The last AI result of any kind: drives the route bar.
+  @Published private(set) var lastResult: AIResult?
+  /// Why the last result took its route, in the user's terms.
+  @Published private(set) var lastReason: String?
+  @Published private(set) var lastLatency: Double?
+  private var callStart = Date()
   @Published var error: String?
 
   // Review and publish
@@ -47,7 +55,7 @@ final class RecordStore: ObservableObject {
   private let connectivity = Connectivity()
   private let ai = AIService()
   private let cloud = RecordCloud()
-  private var routes: [RouteLog] = []
+  private(set) var routes: [RouteLog] = []
   private var unresolvedCount = 0
   private var droppedCount = 0
   private var bag = Set<AnyCancellable>()
@@ -97,13 +105,14 @@ final class RecordStore: ObservableObject {
     ]
     photo = nil; photoImage = nil; photoState = .none; photoResult = nil
     entries = []; reported = []; cause = .unknown; answer = nil; answerResult = nil; draftResult = nil
-    approved = false; routes = []; unresolvedCount = 0; droppedCount = 0; revisions = []
+    approved = false; routes = []; unresolvedCount = 0; droppedCount = 0; revisions = []; lastResult = nil; lastReason = nil; rejected = []
   }
 
   // MARK: AI
 
   func draft() async {
-    await run("Drafting…") {
+    callStart = Date()
+    await run(online ? "Drafting · Apple's model first…" : "Drafting on this iPhone…") {
       let ids = knownIds
       var result = try await ai.draft(notes: notes)
       var parsed = parseDraft(result.text, knownIds: ids)
@@ -123,7 +132,8 @@ final class RecordStore: ObservableObject {
   }
 
   func askFixedQuestion() async {
-    await run("Asking…") {
+    callStart = Date()
+    await run(online ? "Asking · Apple's model first…" : "Asking on this iPhone…") {
       let prompt = questionPrompt(entries: entries, reported: reported, causeText: causeText, sources: sources)
       let result = try await ai.ask(prompt)
       answer = parseAnswer(result.text, knownIds: knownIds).answer
@@ -144,6 +154,7 @@ final class RecordStore: ObservableObject {
   func readPhoto() async {
     guard let image = photoImage else { return }
     photoState = .reading
+    callStart = Date()
     do {
       let result = try await ai.readPhoto(image)
       guard let read = parsePhoto(result.text) else {
@@ -169,6 +180,7 @@ final class RecordStore: ObservableObject {
   }
 
   func review(_ r: CauseReview) {
+    if r == .doesNotSupport, let id = cause.source, !rejected.contains(id) { rejected.append(id) }
     cause = reviewCause(cause, r)
     approved = false
   }
@@ -210,12 +222,27 @@ final class RecordStore: ObservableObject {
 
   private func log(_ task: String, _ result: AIResult) {
     routes.append(RouteLog(task: task, device: "iPhone", model: result.modelVersion))
+    lastResult = result
+    lastLatency = Date().timeIntervalSince(callStart)
+    lastReason = Self.reason(task: task, result: result, online: online)
   }
 
   private func run(_ label: String, _ work: () async throws -> Void) async {
     busy = label
     defer { busy = nil }
     do { try await work() } catch { self.error = error.localizedDescription }
+  }
+
+  /// The route's reason, decided from the task, the response's model and the phone's state.
+  static func reason(task: String, result: AIResult, online: Bool) -> String {
+    if task == "photo" {
+      return result.onDevice ? "Photo read on this iPhone" : "Photos need Gemini · Apple's on-device model reads text only"
+    }
+    if result.onDevice {
+      return online ? "This AI request stayed on the iPhone · Apple's model" : "No signal · Apple's model drafted it on this iPhone"
+    }
+    let availability = AIService.availability()
+    return availability.ready ? "Apple's model couldn't take this one → cloud fallback" : "\(availability.reason) → cloud fallback"
   }
 
   private static let clock: DateFormatter = {

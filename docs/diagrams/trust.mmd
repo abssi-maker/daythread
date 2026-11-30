@@ -1,0 +1,18 @@
+sequenceDiagram
+  autonumber
+  participant D as Dana · iPhone
+  participant C as App code
+  participant M as Model · Apple or Gemini
+  participant S as Sam · Chrome
+  D->>C: Types N1 14:10, N2 14:35, N3 15:00 (IDs by code)
+  C->>M: Draft prompt with the notes
+  M-->>C: ENTRY|14:10|Crew waiting for delivery|N1 …
+  C->>C: Drop IDs not in the record, re-ask once.<br/>No source for the cause ⇒ Unknown
+  C-->>D: The thread: each entry stitched to its note
+  D->>S: Approves · publishes revision 1 (Firestore, live)
+  S->>D: Ask Dana for a source
+  D->>C: Attaches N3 to "Cause: supplier"
+  C-->>D: Opens N3 beside the claim: "crew resumed framing"
+  D->>C: Doesn't support ⇒ cause back to Unknown
+  D->>C: N4 13:50 supplier called: truck held at their yard
+  C->>S: Revision 2: supplier reported (N4) · cause not verified

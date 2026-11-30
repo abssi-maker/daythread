@@ -6,22 +6,26 @@ struct SettingsView: View {
 
   var body: some View {
     Form {
-      Section("Demo") {
-        Button("Load demo log") { store.loadDemo() }
+      Section("Record") {
+        LabeledContent("Project", value: Config.project)
+        LabeledContent("Superintendent", value: Config.superintendent)
+        LabeledContent("Project manager", value: Config.manager)
         TextField("Record ID", text: $store.recordId)
           .textInputAutocapitalization(.never).autocorrectionDisabled()
+          .accessibilityIdentifier("record-id-field")
         Text(store.webLink).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
       }
       Section("On-device model") {
         Label(availability.reason, systemImage: availability.ready ? "iphone" : "cloud")
         if !availability.ready {
-          Text("Drafting and questions will run on Gemini in the cloud. The badge on each result shows the model that answered.")
+          Text("Drafts and questions go to Gemini in the cloud. Each result shows the model that answered.")
             .font(.footnote).foregroundStyle(Theme.ink2)
         }
         Button("Check again") { availability = AIService.availability() }
       }
       Section {
-        Text("Demo data: fictional job and people, staged photo.").font(.footnote)
+        Button("Load Tuesday's notes") { store.loadDemo() }
+          .accessibilityIdentifier("load-demo")
       }
     }
     .navigationTitle("Settings")

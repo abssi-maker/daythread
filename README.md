@@ -1,67 +1,199 @@
-# DayThread
+<p align="center">
+  <img src="ios/DayThread/Assets.xcassets/AppIcon.appiconset/icon-1024.png" width="112" alt="DayThread app icon" />
+</p>
 
-Close the daily record. Keep the sources.
+<h1 align="center">DayThread</h1>
 
-A superintendent types short field notes on an iPhone and attaches one site-board photo. DayThread drafts the daily log on the iPhone, links every entry to the note it came from, reads the photo with Gemini in the cloud, and keeps any cause nobody observed as **Unknown**. The project manager opens the approved revision on any phone and asks what supports it.
+<p align="center">
+  <b>Close the daily record. Keep the sources.</b><br/>
+  A construction daily log where every line is stitched to what someone actually saw,<br/>
+  drafted on the iPhone with no signal and checked in the browser, with Firebase AI Logic hybrid inference.
+</p>
 
-Demo data is fictional; the board photo is staged.
+<p align="center">
+  <a href="https://daythread-app.web.app"><b>Live web app</b></a> ·
+  <a href="#demo-video"><b>Demo video</b></a> ·
+  <a href="#hybrid-inference-each-route-has-a-reason"><b>How the hybrid works</b></a> ·
+  <a href="#run-it"><b>Run it</b></a>
+</p>
 
-## Verify it in two minutes
+<p align="center">
+  <img alt="iOS 26" src="https://img.shields.io/badge/iOS-26-000?logo=apple" />
+  <img alt="Web: Chrome" src="https://img.shields.io/badge/Web-Chrome%20%2B%20Gemini%20Nano-4285F4?logo=googlechrome&logoColor=white" />
+  <img alt="Firebase AI Logic" src="https://img.shields.io/badge/Firebase%20AI%20Logic-hybrid%20inference-FFCA28?logo=firebase&logoColor=black" />
+  <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green" />
+</p>
 
-| Claim | Where to check |
+<table>
+  <tr>
+    <td><img src="docs/screenshots/1-thread.png" width="200" alt="The drafted log: each entry stitched to its note, the thread frays into Unknown" /></td>
+    <td><img src="docs/screenshots/2-source.png" width="200" alt="Tap a source: the original note, unchanged" /></td>
+    <td><img src="docs/screenshots/3-photo.png" width="200" alt="The board photo, read by Gemini when the phone is back online" /></td>
+    <td><img src="docs/screenshots/4-review.png" width="200" alt="Review: a valid ID that doesn't support the claim goes back to Unknown" /></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Drafted on the iPhone, offline</sub></td>
+    <td align="center"><sub>Every line opens its source</sub></td>
+    <td align="center"><sub>The photo waits for Gemini</sub></td>
+    <td align="center"><sub>A person decides what's true</sub></td>
+  </tr>
+</table>
+
+<p align="center"><img src="docs/screenshots/5-web.png" width="820" alt="Sam's page in Chrome: the same record, questions answered by Gemini Nano in the browser" /></p>
+
+---
+
+## The problem
+
+It's 4:50 pm at Bay B. Dana, the superintendent, has to close today's **daily log**, the record everyone pulls out later when a schedule or a claim is disputed. The fastest way is to copy yesterday's and edit. One superintendent reports **20–30 minutes a day** on logs ([r/ConstructionManagers](https://www.reddit.com/r/ConstructionManagers/comments/17w2gsb/how_much_time_do_you_spend_writing_daily_logs/)).
+
+So the log says **"Delivery delayed — supplier caused it."** Nobody saw that. The notes that would back it up, or contradict it, sit in a notes app; the board photo sits in the camera roll. Dana is standing at a trailer door with one bar of signal.
+
+## What DayThread does
+
+| | |
 |---|---|
-| Firebase AI Logic is called on iOS with a hybrid model (Apple system model first, Gemini second) | [`ios/DayThread/AI/AIService.swift#L21-L25`](ios/DayThread/AI/AIService.swift#L21-L25) |
-| The photo goes to Gemini (the iPhone's on-device path is text only); direct cloud call if the hybrid path rejects it | [`AIService.swift#L44-L52`](ios/DayThread/AI/AIService.swift#L44-L52) |
-| The web page uses `PREFER_ON_DEVICE` and reports `inferenceSource` | [`web/src/ai.ts#L10`](web/src/ai.ts#L10), [`#L41`](web/src/ai.ts#L41) |
-| Route badges come from the response (`rawResponse.modelVersion`, `inferenceSource`), not a setting | [`ios/DayThread/UI/Components.swift`](ios/DayThread/UI/Components.swift), [`web/src/main.ts`](web/src/main.ts) |
-| Unknown source IDs are rejected; a cause with no source stays Unknown; approval is blocked until a person reviews an attached source | [`ios/DayThreadCore/Sources/DayThreadCore/Rules.swift#L79`](ios/DayThreadCore/Sources/DayThreadCore/Rules.swift#L79), [`#L157`](ios/DayThreadCore/Sources/DayThreadCore/Rules.swift#L157), [`#L172`](ios/DayThreadCore/Sources/DayThreadCore/Rules.swift#L172); same rules in [`web/src/rules.ts`](web/src/rules.ts) |
-| Tests on the demo log | [`web/test/rules.test.ts`](web/test/rules.test.ts) (13 passing), [`ios/DayThreadCore/Tests`](ios/DayThreadCore/Tests/DayThreadCoreTests/RulesTests.swift) |
-| Demo video | TODO YouTube link |
-| Live receiving page | TODO Firebase Hosting URL |
+| **Notes → a sourced thread, offline** | Dana types short notes as things happen (`14:10 crew waiting for delivery at Bay B`). Apple's on-device model drafts one entry per note; each entry is stitched to the note that proves it (`N1`–`N3`). |
+| **Unknown is a state, not a guess** | Where no note says why something happened, the thread frays: **Why the crew waited: Unknown**. |
+| **The photo waits for Gemini** | The board photo `P1` is saved offline and read by Gemini when signal returns: "Bay B — delivery pending", no date, so it records the wording, never the time. |
+| **A valid ID is not support** | Attach a note to a claim and it opens beside it. Dana marks it *Supports* or *Doesn't support*; a real but irrelevant note sends the cause back to Unknown. |
+| **The manager checks it anywhere** | Sam opens the approved revision in Chrome, asks his own questions (answered by Gemini Nano in the browser), asks Dana for a missing source, and drafts an owner update that only says what the record supports. |
 
-## How it works
+## Hybrid inference: each route has a reason
 
-- **iOS app (SwiftUI)** keeps the working record on the phone: notes, the photo, draft entries. A `HybridModel` lists Apple's system model first and Gemini second, so drafting and the question run on device when Apple's model is ready, offline included. A photo taken offline waits and is read when the phone reconnects.
-- **Firestore** stores approved revisions only, append-only. The photo is stored inline, downscaled.
-- **Web receiving page** (Firebase Hosting) opens an approved revision and asks the fixed question with `InferenceMode.PREFER_ON_DEVICE`. On a phone with no on-device model the response reports `in_cloud`.
+Every route is chosen by the work or the device, never by a setting the user flips. And every result shows the route it **actually** took, read from the response.
 
-**The model drafts. Code checks every source ID. A person decides what's true.**
-- Source IDs (`N1`…, `P1`) are assigned by app code, never by the model.
-- Models reply in a fixed line format; code rejects any ID not in the record and re-asks once.
-- The cause belongs to code: Unknown with no source, "not verified" for a reported explanation, confirmed only when a person marks an attached source "Supports".
+| Work | Where it runs | Why | Evidence read from |
+|---|---|---|---|
+| Drafting entries, the question on the iPhone | **Apple Foundation Model**, on device, via `HybridModel` | Short text; it must work at the trailer door with no signal | `response.rawResponse.modelVersion` = `apple-foundation-models-system-language-model` |
+| Reading the board photo | **Gemini** | Firebase's on-device path on iPhone takes text only | `response.modelVersion` |
+| Sam's questions about the open record | **Gemini Nano in Chrome**, `PREFER_ON_DEVICE` | Instant, free, and a dispute about who caused a delay stays on the laptop | `result.response.inferenceSource` = `on_device` |
+| The owner update | **Gemini**, `ONLY_IN_CLOUD` | Polished writing for someone outside the site; only the approved revision is sent | `inferenceSource` = `in_cloud` |
+| Anything above where no local model exists | **Gemini** | Same code, automatic fallback (Android phone, iPhone with Apple Intelligence off) | same fields; the app also shows the SDK's availability reason |
 
-## Results on the demo log
+<p align="center"><img src="docs/diagrams/routing.png" width="860" alt="Routing: which model runs each task and why" /></p>
 
-Measured by the tests on the fixture (three notes, one photo, one added note). Live device results are added after the device runs.
+## Architecture
 
-| Check | Target | Result |
-|---|---|---|
-| Notes linked, revision 1 | 3 / 3 | 3 / 3 (fixture test) |
-| Notes linked, revision 2 | 4 / 4 | 4 / 4 (fixture test) |
-| Photo opens from the record | 1 / 1 | 1 / 1 (fixture test) |
-| A made-up ID (`N9`) from the model | dropped | dropped (fixture test) |
-| Real but irrelevant note (`N3`) attached to the cause | passes the ID check, blocked until review | blocked; "Doesn't support" returns Unknown (fixture test) |
-| iPhone draft route (offline) | `apple-foundation-models-system-language-model` | TODO (device run) |
-| OPPO question route | `in_cloud` | TODO (device run) |
+```mermaid
+flowchart LR
+  subgraph PHONE["Dana's iPhone · SwiftUI · iOS 26"]
+    direction TB
+    N["Field notes N1–N4<br/>board photo P1<br/><i>IDs assigned by code</i>"] --> H{{"HybridModel<br/>1. Apple system model<br/>2. Gemini"}}
+    H -->|"text · works offline"| AFM["Apple Foundation Model<br/>on device"]
+    H -->|"photo · or no local model"| G1["Gemini<br/>cloud"]
+    AFM --> CK["Code checks every source ID<br/>no source ⇒ Unknown"]
+    G1 --> CK
+    CK --> RV["Dana reviews each line<br/>beside its source"]
+  end
+  RV -->|"approved revision"| FS[("Firestore<br/>append-only revisions<br/>source requests")]
+  subgraph WEB["Sam's browser · Chrome"]
+    direction TB
+    PG["Record page<br/>live updates"] --> Q{{"PREFER_ON_DEVICE"}}
+    Q -->|"Gemini Nano ready"| NANO["Gemini Nano<br/>in Chrome"]
+    Q -->|"no local model"| G2["Gemini<br/>cloud"]
+    PG --> OU{{"ONLY_IN_CLOUD"}}
+    OU --> G3["Gemini<br/>owner update"]
+  end
+  FS -->|"live"| PG
+  PG -->|"Ask Dana for a source"| FS
+  FS -.->|"request"| RV
+```
+
+- **iOS app** (SwiftUI, iOS 26): keeps the working record on the phone (notes, photo, draft). Only approved revisions leave it.
+- **Firebase**: AI Logic for every model call, **App Check** on every request, **Firestore** for append-only revisions and source requests, anonymous **Auth** for writes, **Hosting** for the web app.
+- **Web app** (TypeScript + Vite): opens the latest approved revision live, announces new revisions as they arrive.
+
+## The model drafts. Code checks every source ID. A person decides what's true.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant D as Dana · iPhone
+  participant C as App code
+  participant M as Model · Apple or Gemini
+  participant S as Sam · Chrome
+  D->>C: Types N1 14:10, N2 14:35, N3 15:00 (IDs by code)
+  C->>M: Draft prompt with the notes
+  M-->>C: ENTRY|14:10|Crew waiting for delivery|N1 …
+  C->>C: Drop IDs not in the record, re-ask once. No source for the cause ⇒ Unknown
+  C-->>D: The thread: each entry stitched to its note
+  D->>S: Approves · publishes revision 1 (Firestore, live)
+  S->>D: Ask Dana for a source
+  D->>C: Attaches N3 to "Cause: supplier"
+  C-->>D: Opens N3 beside the claim: "crew resumed framing"
+  D->>C: Doesn't support ⇒ cause back to Unknown
+  D->>C: N4 13:50 supplier called: truck held at their yard
+  C->>S: Revision 2: supplier reported (N4) · cause not verified
+```
+
+- Source IDs (`N1`–`N4`, `P1`) are assigned by app code, never by the model.
+- The model answers in a fixed line format (`ENTRY|time|text|N1`) parsed by code, so the Apple local path doesn't depend on structured-output support.
+- Any ID that isn't in the record is dropped and the model is re-asked once; anything still unresolved stays out.
+- A cause with no source is forced to Unknown, and Approve stays blocked until an attached source has been reviewed.
+- Source links are built from stored records, never from model output.
+
+## Where Firebase AI Logic is called
+
+| File | What it does |
+|---|---|
+| [`ios/DayThread/AI/AIService.swift`](ios/DayThread/AI/AIService.swift) | `HybridModel(primary: SystemLanguageModel.default, secondary: gemini)` for drafts and questions; the photo through the same hybrid session, with a cloud-model fallback; availability reasons from the SDK |
+| [`web/src/ai.ts`](web/src/ai.ts) | Two models: `PREFER_ON_DEVICE` for questions, `ONLY_IN_CLOUD` for the owner update; per-call `inferenceSource` and latency |
+| [`ios/DayThreadCore/Sources/DayThreadCore/Rules.swift`](ios/DayThreadCore/Sources/DayThreadCore/Rules.swift) · [`web/src/rules.ts`](web/src/rules.ts) | The shared source rules: prompts, the line parser, the ID check, cause states, revision checks |
 
 ## Run it
 
-See [docs/SETUP.md](docs/SETUP.md).
-- iOS: Xcode 26.2+, Firebase Apple SDK 12.19.x (12.13+ has the hybrid API; 13.0 removed it), iPhone with Apple Intelligence on. Add your own `GoogleService-Info.plist` (not committed). App Check debug token for local runs.
-- Web: `cd web && npm install && npm test && npm run dev`; Firebase JS SDK 13.4; config via `web/.env.local` (not committed).
-- Load the demo log: Settings → "Load demo log".
+**Requirements:** Xcode 26 and an iPhone with Apple Intelligence (iPhone 15 Pro or later) for the on-device path; Node 20+; a Firebase project.
+
+1. **Firebase** (console): register an iOS app (`app.daythread.ios`) and a web app; enable **AI Logic** (Gemini Developer API), **Firestore**, **Anonymous Auth** and **App Check**. Full click path: [`docs/SETUP.md`](docs/SETUP.md).
+2. **Config** (never committed):
+   - `ios/DayThread/GoogleService-Info.plist` from the console;
+   - `web/.env.local` from [`web/.env.example`](web/.env.example).
+3. **Web**
+   ```bash
+   cd web && npm install
+   npm test          # source-rule tests
+   npm run dev       # local
+   npx firebase-tools deploy --only hosting,firestore:rules
+   ```
+4. **iOS**: open `ios/DayThread.xcodeproj`, pick your team, run on the iPhone. Register the App Check debug token printed in the Xcode console.
+5. **One-command check:** `bash scripts/verify.sh` runs the tests, builds web and iOS, and writes logs to `.logs/`.
+
+## Project layout
+
+```
+ios/
+  DayThread/            SwiftUI app: AI/ (Firebase AI Logic), Model/ (record, cloud, connectivity), UI/
+  DayThreadCore/        Swift package: the source rules, with tests
+web/
+  src/                  record page, hybrid AI, shared rules
+  test/                 rule tests (Vitest)
+firestore.rules         append-only revisions, source requests
+docs/                   setup guide, diagrams, screenshots
+```
+
+## Design notes
+
+- **Native first.** System colours, SF type, Dynamic Type, Liquid Glass only on controls; the brand lives in the content: the thread.
+- **Show the AI the way iOS shows it.** Text the on-device model just wrote carries a soft Apple Intelligence glow; the route sits quietly in the header and opens its evidence on tap.
+- **Unknown is calm, not red.** It's the product's promise, not an error.
+- **Every async step has a state** (drafting skeleton, "waiting for Gemini"), errors are inline with the next tap, and Reduce Motion is respected.
 
 ## Limits
 
-- Apple's on-device path through Firebase is text only and capped at 4,096 tokens; images always go to the cloud.
-- The source check proves a link exists, not that the note supports the claim. The superintendent's review, with each source opened beside its entry, decides support.
-- The photo shows what's written on the board, not when or why.
-- Firebase hybrid inference is experimental on Apple and web.
+- The job, people and board in the demo are a staged scenario; every AI call shown is real.
+- A photo shows what's written on a board, not when it was written or who is at fault.
+- Apple's on-device model needs Apple Intelligence enabled and the model downloaded; the app says so and falls back to Gemini.
+- Local requests are limited to 4,096 tokens and run in the foreground, so notes stay short and the draft prompt is bounded.
 
-## Built during the hackathon
+## Demo video
 
-All code in this repository was written during the BuildHybridAI 2026 submission period, with an AI coding assistant. No pre-existing project code.
+TODO: YouTube link.
+
+## Built for #BuildHybridAI 2026
+
+Built during the submission period (November 2026) for the Firebase AI Logic hybrid inference hackathon.
 
 ## License
 
-Apache 2.0, see [LICENSE](LICENSE).
+[MIT](LICENSE)

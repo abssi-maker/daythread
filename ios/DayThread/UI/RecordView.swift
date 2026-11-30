@@ -6,49 +6,69 @@ struct OpenedSource: Identifiable {
   let id: String
 }
 
-/// The daily record: field notes, the board photo, the sourced draft and the fixed question.
+/// Today's log. Native iOS first; the brand is the thread that stitches each entry to its proof.
 struct RecordView: View {
   @EnvironmentObject private var store: RecordStore
   @State private var noteText = ""
   @State private var pickedPhoto: PhotosPickerItem?
   @State private var opened: OpenedSource?
+  @State private var composing = false
+  @FocusState private var typing: Bool
+
+  private var showComposer: Bool { store.entries.isEmpty || composing }
 
   var body: some View {
     NavigationStack {
       ScrollView {
-        VStack(alignment: .leading, spacing: 20) {
+        VStack(alignment: .leading, spacing: 22) {
           header
-          if !store.online { offlineBanner }
-          if store.entries.isEmpty { painCard } else { draftSection }
-          notesSection
-          photoSection
-          if !store.entries.isEmpty { questionSection }
-          NavigationLink { ReviewView() } label: {
-            Text("Review and publish").font(.headline).frame(maxWidth: .infinity, minHeight: 52)
-              .foregroundStyle(Theme.accent)
-              .overlay(RoundedRectangle(cornerRadius: 14).stroke(Theme.accent))
+          if let error = store.error { errorCard(error) }
+          if store.entries.isEmpty {
+            if store.busy?.hasPrefix("Drafting") == true { SkeletonThread() } else { yesterdayCard }
+            notesList
+          } else {
+            SectionLabel(text: "Daily log")
+            ThreadView(entries: store.entries, sources: store.sources, cause: store.causeStatus, causeText: store.causeText,
+                       reported: store.reported, rejected: store.rejected, request: store.openRequest?.ask,
+                       result: store.draftResult, open: open)
           }
-          .disabled(store.entries.isEmpty)
-          Text("Demo data: fictional job and people, staged photo.").font(.footnote).foregroundStyle(Theme.ink2)
+          photoSection
+          if !store.entries.isEmpty { askCard }
+          if !store.entries.isEmpty { notesDisclosure }
         }
-        .padding(16)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 24)
+        .animation(.snappy, value: store.notes.count)
+        .animation(.snappy, value: store.entries.isEmpty)
       }
+      .scrollDismissesKeyboard(.interactively)
       .background(Theme.bg)
-      .navigationTitle("Daily Record")
-      .navigationBarTitleDisplayMode(.inline)
+      .safeAreaInset(edge: .bottom) { bottomBar }
       .toolbar {
         ToolbarItem(placement: .topBarLeading) {
           NavigationLink { HistoryView() } label: { Image(systemName: "clock.arrow.circlepath") }
+            .accessibilityLabel("Record history")
+            .accessibilityIdentifier("history-button")
         }
-        ToolbarItem(placement: .topBarTrailing) {
-          NavigationLink { SettingsView() } label: { Image(systemName: "ellipsis.circle") }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+          if !store.entries.isEmpty {
+            Button { withAnimation(.snappy) { composing.toggle() }; typing = composing } label: {
+              Image(systemName: composing ? "xmark" : "square.and.pencil")
+            }
+            .accessibilityLabel(composing ? "Close note" : "Add a note")
+            .accessibilityIdentifier("compose-button")
+          }
+          NavigationLink { SettingsView() } label: { Image(systemName: "ellipsis") }
+            .accessibilityLabel("Settings")
+            .accessibilityIdentifier("settings-button")
         }
       }
+      .navigationBarTitleDisplayMode(.inline)
       .sheet(item: $opened) { SourceSheet(sourceId: $0.id) }
-      .overlay { if let busy = store.busy { BusyOverlay(text: busy) } }
-      .alert("Something went wrong", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
-        Button("OK", role: .cancel) {}
-      } message: { Text(store.error ?? "") }
+      .sensoryFeedback(.success, trigger: store.entries.count) { old, new in new > 0 && old != new }
+      .sensoryFeedback(.success, trigger: store.answer)
+      .sensoryFeedback(.impact(weight: .light), trigger: store.notes.count)
       .onChange(of: pickedPhoto) { _, item in
         guard let item else { return }
         Task {
@@ -56,6 +76,7 @@ struct RecordView: View {
             await store.attachPhoto(image)
           }
           pickedPhoto = nil
+          composing = false
         }
       }
     }
@@ -63,163 +84,277 @@ struct RecordView: View {
 
   private func open(_ id: String) { opened = OpenedSource(id: id) }
 
-  // MARK: Sections
+  // MARK: Header
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 6) {
-      HStack(alignment: .top) {
-        SectionLabel(text: "Daily draft")
+      Text("\(Config.area) · \(Config.day)").font(.largeTitle.weight(.bold)).foregroundStyle(Theme.ink)
+      Text(Config.project).font(.title3).foregroundStyle(Theme.ink2)
+      HStack {
+        if store.online {
+          Label(store.revisions.isEmpty ? "Draft" : "Revision \(store.revisions.last!.number)",
+                systemImage: store.revisions.isEmpty ? "pencil" : "checkmark.seal")
+        } else {
+          Label("Offline", systemImage: "airplane")
+        }
         Spacer()
-        DemoPill()
+        RouteBadge2(last: store.lastResult, latency: store.lastLatency, reason: store.lastReason, online: store.online)
       }
-      Text(Config.recordTitle).font(.largeTitle.bold())
-      Text("Sourced from your notes · review before close-out").foregroundStyle(Theme.ink2)
-    }
-  }
-
-  private var offlineBanner: some View {
-    Label("Offline · text drafts stay on this iPhone", systemImage: "airplane")
-      .font(.subheadline.weight(.semibold))
+      .font(.subheadline)
       .foregroundStyle(Theme.ink2)
+      .padding(.top, 4)
+    }
   }
 
-  private var painCard: some View {
-    Card {
+  // MARK: Before the draft
+
+  private var yesterdayCard: some View {
+    VStack(alignment: .leading, spacing: 8) {
       SectionLabel(text: "Copied from yesterday")
-      Text(Config.legacyLine).font(.title3.bold())
-      Label("No source", systemImage: "exclamationmark.triangle").foregroundStyle(Theme.unknown)
+      Text("“\(Config.legacyLine)”").font(.title3.weight(.semibold)).foregroundStyle(Theme.ink)
+        .strikethrough(!store.notes.isEmpty, color: Theme.ink2)
+      Label("No note, no photo. Nobody saw it.", systemImage: "questionmark.circle")
+        .font(.subheadline).foregroundStyle(Theme.ink2)
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    .accessibilityIdentifier("yesterday-card")
+  }
+
+  private var notesList: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      SectionLabel(text: store.notes.isEmpty ? "Field notes" : "Field notes · \(store.notes.count)")
+      if store.notes.isEmpty {
+        Text("Type what you see as it happens, starting with the time.")
+          .font(.subheadline).foregroundStyle(Theme.ink2)
+      }
+      ForEach(store.notes) { n in noteRow(n) }
     }
   }
 
-  private var draftSection: some View {
-    VStack(alignment: .leading, spacing: 16) {
-      if let r = store.draftResult { RouteBadge(result: r) }
-      CauseCard(state: store.causeStatus, text: store.causeText, reported: store.reported, open: open)
-      if let req = store.openRequest {
-        Label("Manager asked for: \(req.ask)", systemImage: "envelope.badge")
-          .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.accent)
+  private var notesDisclosure: some View {
+    DisclosureGroup {
+      VStack(alignment: .leading, spacing: 10) { ForEach(store.notes) { n in noteRow(n) } }
+        .padding(.top, 8)
+    } label: {
+      SectionLabel(text: "Field notes · \(store.notes.count)")
+    }
+    .tint(Theme.ink2)
+  }
+
+  private func noteRow(_ n: Source) -> some View {
+    Button { open(n.id) } label: {
+      HStack(alignment: .firstTextBaseline, spacing: 10) {
+        Text(n.id).font(.footnote.weight(.semibold).monospaced())
+          .padding(.horizontal, 7).padding(.vertical, 2)
+          .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.ink2.opacity(0.6), lineWidth: 1))
+        Text(n.time ?? "").font(.subheadline.monospacedDigit()).foregroundStyle(Theme.ink2)
+        Text(n.text ?? "").font(.subheadline)
+        Spacer(minLength: 0)
       }
+      .foregroundStyle(Theme.ink)
+      .contentShape(Rectangle())
+    }
+    .buttonStyle(.plain)
+    .accessibilityIdentifier("note-\(n.id)")
+    .transition(.opacity.combined(with: .move(edge: .bottom)))
+  }
+
+  // MARK: Ask the record
+
+  private var askCard: some View {
+    VStack(alignment: .leading, spacing: 10) {
       HStack {
-        Text("Timeline").font(.title2.bold())
+        SectionLabel(text: "Ask the record")
         Spacer()
-        Text("\(store.entries.count) events").foregroundStyle(Theme.ink2)
+        if let r = store.answerResult, store.answer != nil { RouteMark(result: r) }
       }
-      ForEach(store.entries, id: \.self) { e in
-        HStack(alignment: .top, spacing: 12) {
-          Circle().fill(Theme.accent).frame(width: 12, height: 12).padding(.top, 8)
-          TimePill(time: e.time)
-          VStack(alignment: .leading, spacing: 6) {
-            Text(e.text).font(.headline)
-            HStack { ForEach(e.sources, id: \.self) { SourceChip(id: $0, open: open) } }
+      Text(fixedQuestion).font(.headline).foregroundStyle(Theme.ink)
+      if let answer = store.answer {
+        VStack(alignment: .leading, spacing: 10) {
+          ForEach(answer.supported, id: \.self) { s in
+            VStack(alignment: .leading, spacing: 6) {
+              Label { Text(s.text) } icon: { Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.device) }
+                .font(.subheadline)
+              ForEach(s.sources, id: \.self) { id in NoteLink(id: id, source: store.source(id), open: open) }
+                .padding(.leading, 28)
+            }
+          }
+          ForEach(answer.unknown, id: \.self) { u in
+            Label { Text("Unknown: \(u)") } icon: { Image(systemName: "questionmark.circle.fill") }
+              .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink2)
           }
         }
-        Divider()
+        .resultHalo(store.answerResult)
+        .accessibilityIdentifier("answer")
+        .transition(.opacity)
       }
-    }
-  }
-
-  private var notesSection: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Field notes").font(.title2.bold())
-      ForEach(store.notes) { n in
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-          Text(n.id).font(.subheadline.bold()).foregroundStyle(Theme.accent)
-          Text("\(n.time ?? "") \(n.text ?? "")")
-        }
-      }
-      HStack {
-        TextField("14:10 crew waiting for delivery at Bay B", text: $noteText)
-          .textFieldStyle(.roundedBorder)
-          .onSubmit(addNote)
-        Button("Add", action: addNote).disabled(noteText.isEmpty)
-      }
-      let availability = AIService.availability()
-      if !availability.ready {
-        // The reason comes from the SDK; drafting will fall back to Gemini.
-        Label("\(availability.reason) → drafting goes to Gemini", systemImage: "cloud")
-          .font(.footnote.weight(.semibold)).foregroundStyle(Theme.ink2)
-      }
-      PrimaryButton(title: store.entries.isEmpty ? "Draft log" : "Re-draft", disabled: store.notes.isEmpty || store.busy != nil) {
-        Task { await store.draft() }
-      }
-    }
-  }
-
-  private var photoSection: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      Text("Board photo").font(.title2.bold())
-      switch store.photoState {
-      case .none:
-        EmptyView()
-      case .waiting:
-        HStack(spacing: 8) {
-          Circle().fill(Theme.reported).frame(width: 10, height: 10)
-          Text("P1 saved · waiting for a connection").font(.subheadline.weight(.semibold))
-        }
-        Button("Read photo now") { Task { await store.readPhoto() } }.disabled(!store.online)
-      case .reading:
-        Text("Sending the photo to Gemini…").foregroundStyle(Theme.ink2)
-      case let .failed(message):
-        Text(message).foregroundStyle(Theme.unknown)
-        Button("Read photo now") { Task { await store.readPhoto() } }
-      case .read:
-        if let p = store.photo {
-          Card {
-            HStack(alignment: .top, spacing: 12) {
-              if let img = store.photoImage {
-                Image(uiImage: img).resizable().scaledToFill().frame(width: 84, height: 84)
-                  .clipShape(RoundedRectangle(cornerRadius: 10))
-              }
-              VStack(alignment: .leading, spacing: 6) {
-                Text("Board reads: “\(p.boardText ?? "")”").font(.headline)
-                Text(p.dateVisible.map { "Date visible: \($0)" } ?? "No date or time visible.")
-                  .foregroundStyle(Theme.ink2)
-                SourceChip(id: p.id, undated: p.dateVisible == nil, open: open)
-              }
-            }
-            if p.dateVisible == nil {
-              Text("Undated: records the board's wording, not when it applied.").font(.footnote).foregroundStyle(Theme.ink2)
-            }
-            if let r = store.photoResult { RouteBadge(result: r) }
-          }
-        }
-      }
-      PhotosPicker(selection: $pickedPhoto, matching: .images) {
-        Label(store.photoImage == nil ? "Attach board photo" : "Replace photo", systemImage: "photo")
-      }
-    }
-  }
-
-  private var questionSection: some View {
-    Card {
-      SectionLabel(text: "Ask the record")
-      Text(fixedQuestion).font(.headline)
-      if let answer = store.answer, let r = store.answerResult {
-        RouteBadge(result: r)
-        ForEach(answer.supported, id: \.self) { s in
-          Text("**Supported:** \(s.text)")
-          HStack { ForEach(s.sources, id: \.self) { id in SourceChip(id: id, undated: store.source(id)?.kind == .photo && store.source(id)?.dateVisible == nil, open: open) } }
-        }
-        ForEach(answer.unknown, id: \.self) { u in
-          Text("**Unknown:** \(u)").foregroundStyle(Theme.unknown)
-        }
-      }
-      PrimaryButton(title: store.answer == nil ? "Ask" : "Ask again", disabled: store.busy != nil) {
+      SecondaryButton(title: store.answer == nil ? "Ask" : "Ask again", systemImage: "questionmark.bubble") {
         Task { await store.askFixedQuestion() }
       }
+      .disabled(store.busy != nil)
+      .accessibilityIdentifier("ask-button")
     }
+    .padding(16)
+    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+  }
+
+  // MARK: Photo
+
+  @ViewBuilder private var photoSection: some View {
+    switch store.photoState {
+    case .none:
+      EmptyView()
+    case .waiting, .reading:
+      photoRow(title: "Board photo", subtitle: store.photoState == .reading ? "Reading with Gemini…" : "No date · Waiting for Gemini",
+               icon: store.photoState == .reading ? "cloud" : "clock")
+        .accessibilityIdentifier("photo-waiting")
+    case let .failed(message):
+      VStack(alignment: .leading, spacing: 8) {
+        photoRow(title: "Board photo", subtitle: message, icon: "exclamationmark.circle")
+        SecondaryButton(title: "Read photo now", systemImage: "arrow.clockwise") { Task { await store.readPhoto() } }
+          .accessibilityIdentifier("read-photo-button")
+      }
+    case .read:
+      if let p = store.photo {
+        Button { open(p.id) } label: {
+          photoRow(title: "“\(p.boardText ?? "")”", subtitle: p.dateVisible.map { "Date visible: \($0)" } ?? "No date on the board · Read by Gemini",
+                   icon: "cloud")
+        }
+        .buttonStyle(.plain)
+        .resultHalo(store.photoResult)
+        .accessibilityIdentifier("photo-read")
+      }
+    }
+  }
+
+  private func photoRow(title: String, subtitle: String, icon: String) -> some View {
+    HStack(spacing: 14) {
+      if let img = store.photoImage {
+        Image(uiImage: img).resizable().scaledToFill().frame(width: 96, height: 72)
+          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      }
+      VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+          Text("P1").font(.footnote.weight(.semibold).monospaced())
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .overlay(RoundedRectangle(cornerRadius: 6).stroke(Theme.ink2.opacity(0.6), lineWidth: 1))
+          Text(title).font(.headline).foregroundStyle(Theme.ink).lineLimit(2)
+        }
+        Label(subtitle, systemImage: icon).font(.subheadline).foregroundStyle(Theme.ink2)
+      }
+      Spacer(minLength: 0)
+    }
+    .padding(12)
+    .background(Theme.surface, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+  }
+
+  // MARK: Bottom bar
+
+  @ViewBuilder private var bottomBar: some View {
+    VStack(spacing: 10) {
+      if store.entries.isEmpty && !store.notes.isEmpty {
+        PrimaryButton(title: "Draft today's log", systemImage: "apple.intelligence", disabled: store.busy != nil) {
+          typing = false
+          Task { await store.draft() }
+        }
+        .accessibilityIdentifier("draft-button")
+      }
+      if !store.entries.isEmpty && !composing {
+        NavigationLink { ReviewView() } label: {
+          Label("Review & publish", systemImage: "arrow.right")
+            .labelStyle(TrailingIconLabel())
+            .font(.headline)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 34)
+        }
+        .buttonStyle(.glassProminent)
+        .tint(Theme.brand)
+        .accessibilityIdentifier("review-link")
+        Label(store.online ? "Saved on this iPhone" : "Saved on this iPhone · offline", systemImage: "checkmark")
+          .font(.footnote).foregroundStyle(Theme.ink2)
+      }
+      if showComposer { composer }
+    }
+    .padding(.horizontal, 16)
+    .padding(.bottom, 4)
+  }
+
+  private var composer: some View {
+    HStack(spacing: 10) {
+      PhotosPicker(selection: $pickedPhoto, matching: .images) {
+        Image(systemName: "camera").font(.system(size: 17, weight: .medium))
+          .frame(width: 40, height: 40)
+          .foregroundStyle(Theme.ink)
+      }
+      .accessibilityLabel("Attach board photo")
+      .accessibilityIdentifier("photo-attach")
+      TextField("14:10 crew waiting for delivery…", text: $noteText)
+        .focused($typing)
+        .submitLabel(.send)
+        .onSubmit(addNote)
+        .padding(.horizontal, 14).frame(minHeight: 40)
+        .accessibilityIdentifier("note-field")
+      Button(action: addNote) {
+        Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold))
+          .frame(width: 34, height: 34)
+          .foregroundStyle(.white)
+          .background(noteText.isEmpty ? Theme.ink2.opacity(0.4) : Theme.brand, in: Circle())
+      }
+      .disabled(noteText.isEmpty)
+      .accessibilityLabel("Add note")
+      .accessibilityIdentifier("note-send")
+    }
+    .padding(6)
+    .glassEffect(.regular, in: .capsule)
+  }
+
+  /// The unhappy path, inline: what failed, that nothing was lost, and the next tap.
+  private func errorCard(_ message: String) -> some View {
+    VStack(alignment: .leading, spacing: 8) {
+      Label("That didn't go through", systemImage: "exclamationmark.triangle.fill")
+        .font(.headline).foregroundStyle(Theme.reported)
+      Text("Your notes are safe on this iPhone. \(message)").font(.subheadline).foregroundStyle(Theme.ink)
+      Button("Dismiss") { store.error = nil }.font(.subheadline.weight(.semibold))
+    }
+    .padding(16)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(Theme.reportedBg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .accessibilityIdentifier("error-card")
   }
 
   private func addNote() {
     store.addNote(noteText)
     noteText = ""
+    if !store.entries.isEmpty { composing = false; typing = false }
   }
 }
 
-struct BusyOverlay: View {
-  let text: String
+struct TrailingIconLabel: LabelStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    HStack(spacing: 8) { configuration.title; configuration.icon }
+  }
+}
+
+/// Placeholder rows while the model drafts: the screen never freezes or goes blank.
+struct SkeletonThread: View {
+  @State private var phase = false
   var body: some View {
-    Text(text).font(.headline).padding(.horizontal, 20).padding(.vertical, 12)
-      .background(.regularMaterial, in: Capsule())
+    VStack(alignment: .leading, spacing: 20) {
+      Label("Writing on this iPhone…", systemImage: "apple.intelligence")
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(AngularGradient(colors: Theme.glow, center: .center))
+      ForEach(0..<3, id: \.self) { i in
+        VStack(alignment: .leading, spacing: 8) {
+          RoundedRectangle(cornerRadius: 6).fill(Theme.sunken).frame(width: [240, 190, 220][i], height: 18)
+          RoundedRectangle(cornerRadius: 4).fill(Theme.sunken).frame(width: 90, height: 12)
+        }
+      }
+    }
+    .opacity(phase ? 1 : 0.5)
+    .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { phase = true } }
+    .accessibilityLabel("Drafting")
+    .accessibilityIdentifier("skeleton")
   }
 }

@@ -223,7 +223,13 @@ export function sourceListForPrompt(sources: Source[]): string {
     .join("\n");
 }
 
-export function questionPrompt(entries: Entry[], reported: Reported[], causeText: string, sources: Source[]): string {
+export function questionPrompt(
+  entries: Entry[],
+  reported: Reported[],
+  causeText: string,
+  sources: Source[],
+  question: string = FIXED_QUESTION,
+): string {
   const entryLines = entries.map((e) => `${e.time} ${e.text} [${e.sources.join(",")}]`).join("\n");
   const reportedLines = reported.map((r) => `Reported: ${r.text} [${r.source}]`).join("\n");
   return [
@@ -241,8 +247,28 @@ export function questionPrompt(entries: Entry[], reported: Reported[], causeText
     reportedLines,
     causeText,
     "",
-    `Question: ${FIXED_QUESTION}`,
+    `Question: ${question}`,
   ]
     .filter((l) => l !== undefined)
     .join("\n");
+}
+
+/** The owner update: polished prose for someone outside the site, written only from the approved revision. */
+export function ownerUpdatePrompt(entries: Entry[], reported: Reported[], causeText: string, sources: Source[]): string {
+  const entryLines = entries.map((e) => `${e.time} ${e.text} [${e.sources.join(",")}]`).join("\n");
+  const reportedLines = reported.map((r) => `Reported (not verified): ${r.text} [${r.source}]`).join("\n");
+  return [
+    "Write a short update (3 to 4 sentences) to the building owner from this approved construction daily log.",
+    "Notes (N…) are what the superintendent saw on site: state them as plain facts. A photo is what the board says, not when.",
+    "Only lines marked 'Reported' are second-hand: attribute them and say they are not verified. Keep anything unknown as unknown.",
+    "Put the source ID in square brackets after each fact, like [N2]. No greeting, no sign-off.",
+    "",
+    "Sources:",
+    sourceListForPrompt(sources),
+    "",
+    "Approved log:",
+    entryLines,
+    reportedLines,
+    causeText,
+  ].join("\n");
 }

@@ -8,37 +8,82 @@ struct HistoryView: View {
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 16) {
-        HStack { SectionLabel(text: "Record history"); Spacer(); DemoPill() }
-        Text(Config.recordTitle).font(.title.bold())
-        if store.revisions.isEmpty {
-          Text("No revision published yet.").foregroundStyle(Theme.ink2)
+        VStack(alignment: .leading, spacing: 4) {
+          SectionLabel(text: Config.project)
+          Text("\(Config.area) · \(Config.day)").font(.title.bold()).foregroundStyle(Theme.ink)
+          Text("Record history").font(.subheadline).foregroundStyle(Theme.ink2)
         }
-        ForEach(store.revisions) { rev in
+        if !store.routes.isEmpty {
+          let local = store.routes.filter { isOnDevice(modelVersion: $0.model) }.count
           Card {
-            Text("Revision \(rev.number)").font(.headline)
-            Text("\(rev.checks.notesLinked) / \(rev.checks.notesTotal) notes open from the record")
-            if rev.checks.photosTotal > 0 { Text("Photo opens · undated") }
-            Text("Source IDs that didn't resolve: \(rev.checks.unresolvedIds)")
-            ForEach(rev.reported, id: \.self) { r in Text("Supplier reported (\(r.source)), attributed") }
-            Text(rev.causeText).fontWeight(.semibold)
-            if rev.answeredRequest { Text("Manager's request answered").foregroundStyle(Theme.device) }
-            Divider()
+            SectionLabel(text: "Where the AI ran today")
+            HStack(spacing: 10) {
+              tally(local, "on this iPhone", "iphone", Theme.device, Theme.deviceBg)
+              tally(store.routes.count - local, "via Gemini", "cloud", Theme.cloud, Theme.cloudBg)
+            }
+          }
+          .accessibilityIdentifier("routes-today")
+        }
+        if store.revisions.isEmpty {
+          ContentUnavailableView("No revision yet", systemImage: "clock.arrow.circlepath",
+                                 description: Text("Published revisions appear here with their checks and routes."))
+        }
+        ForEach(store.revisions.reversed()) { rev in
+          Card {
+            HStack {
+              Text("Revision \(rev.number)").font(.title3.bold())
+              Spacer()
+              if rev.answeredRequest {
+                Label("Answers \(Config.manager)", systemImage: "envelope.open.fill")
+                  .font(.caption.weight(.semibold)).foregroundStyle(Theme.cloud)
+              }
+            }
+            check("\(rev.checks.notesLinked) / \(rev.checks.notesTotal) notes open from the record",
+                  ok: rev.checks.notesLinked == rev.checks.notesTotal)
+            if rev.checks.photosTotal > 0 { check("Board photo opens · undated", ok: true) }
+            check("\(rev.checks.unresolvedIds) source IDs that didn't resolve", ok: rev.checks.unresolvedIds == 0)
+            ForEach(rev.reported, id: \.self) { r in check("Supplier report attributed to \(r.source)", ok: true) }
+            Text(rev.causeText).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Divider().padding(.vertical, 2)
             SectionLabel(text: "Routes, read from each response")
             ForEach(Array(rev.routes.enumerated()), id: \.offset) { _, route in
-              HStack {
-                Text(route.task.capitalized).frame(width: 80, alignment: .leading)
-                Text(isOnDevice(modelVersion: route.model) ? "On device" : "Cloud")
-                  .foregroundStyle(isOnDevice(modelVersion: route.model) ? Theme.device : Theme.accent)
-                Text(route.model).font(.system(.caption, design: .monospaced)).foregroundStyle(Theme.ink2)
+              let local = isOnDevice(modelVersion: route.model)
+              HStack(spacing: 8) {
+                Text(route.task.capitalized).font(.subheadline).frame(width: 74, alignment: .leading)
+                Label(local ? "iPhone" : "Gemini", systemImage: local ? "iphone" : "cloud")
+                  .font(.caption.weight(.semibold))
+                  .padding(.horizontal, 8).padding(.vertical, 3)
+                  .foregroundStyle(local ? Theme.device : Theme.cloud)
+                  .background(local ? Theme.deviceBg : Theme.cloudBg, in: Capsule())
+                Text(route.model).font(.system(.caption2, design: .monospaced)).foregroundStyle(Theme.ink2).lineLimit(1)
               }
             }
           }
+          .accessibilityIdentifier("revision-\(rev.number)")
         }
       }
-      .padding(16)
+      .padding(18)
     }
     .background(Theme.bg)
     .navigationTitle("History")
     .navigationBarTitleDisplayMode(.inline)
+  }
+
+  private func tally(_ n: Int, _ label: String, _ icon: String, _ fg: Color, _ bg: Color) -> some View {
+    VStack(alignment: .leading, spacing: 2) {
+      Text("\(n)").font(.system(.title, design: .rounded).weight(.bold)).contentTransition(.numericText())
+      Label(label, systemImage: icon).font(.caption.weight(.semibold))
+    }
+    .foregroundStyle(fg)
+    .padding(12)
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .background(bg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+  }
+
+  private func check(_ text: String, ok: Bool) -> some View {
+    Label { Text(text).font(.subheadline) } icon: {
+      Image(systemName: ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+        .foregroundStyle(ok ? Theme.device : Theme.gap)
+    }
   }
 }
