@@ -140,6 +140,10 @@ public struct Answer: Codable, Equatable, Sendable {
 }
 
 /// Question lines: `SUPPORTED|text|N1,N2,P1` and `UNKNOWN|text`.
+/// Text a small model may copy from the format instead of answering; never shown.
+private let formatEchoes = ["a fact the sources show", "something no source shows", "what the sources support",
+                            "what no source establishes", "concrete truck arrived", "why the pour started late"]
+
 public func parseAnswer(_ output: String, knownIds: Set<String>) -> (answer: Answer, unresolved: [String], dropped: Int) {
   var answer = Answer()
   var unresolved: [String] = []
@@ -148,12 +152,13 @@ public func parseAnswer(_ output: String, knownIds: Set<String>) -> (answer: Ans
     let line = cleanLine(raw)
     let parts = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
     let tag = parts.first?.uppercased()
-    if tag == "SUPPORTED", parts.count >= 3, !parts[1].isEmpty {
+    if parts.count >= 2, formatEchoes.contains(where: { parts[1].lowercased().contains($0) }) { dropped += 1; continue }
+    if tag == "SUPPORTED", parts.count >= 3, !parts[1].isEmpty, !answer.supported.contains(where: { $0.text == parts[1] }) {
       let ids = splitIds(parts[2])
       let bad = ids.filter { !knownIds.contains($0) }
       if ids.isEmpty || !bad.isEmpty { unresolved += bad; dropped += 1; continue }
       answer.supported.append(.init(text: parts[1], sources: ids))
-    } else if tag == "UNKNOWN", parts.count >= 2, !parts[1].isEmpty {
+    } else if tag == "UNKNOWN", parts.count >= 2, !parts[1].isEmpty, !answer.unknown.contains(parts[1]) {
       answer.unknown.append(parts[1])
     }
   }
@@ -269,10 +274,13 @@ public func questionPrompt(entries: [Entry], reported: [Reported], causeText: St
   let reportedLines = reported.map { "Reported: \($0.text) [\($0.source)]" }.joined(separator: "\n")
   return """
   You answer questions about a construction daily log using only the listed sources.
-  Reply with lines only, no other text:
-  SUPPORTED|<what the sources support>|<source IDs, comma separated>
-  UNKNOWN|<what no source establishes>
-  Use only these source IDs. A report of what someone said is not a verified cause.
+  Reply with lines only, no other text, in exactly this form:
+  SUPPORTED|a fact the sources show|source IDs, comma separated
+  UNKNOWN|something no source shows
+  Use only the source IDs listed below. A report of what someone said is not a verified cause.
+  Format example only (not today's record, never copy it):
+  SUPPORTED|Concrete truck arrived at 09:05|X1
+  UNKNOWN|Why the pour started late
 
   Sources:
   \(sourceListForPrompt(sources))

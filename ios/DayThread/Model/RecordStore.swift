@@ -136,7 +136,12 @@ final class RecordStore: ObservableObject {
     await run(online ? "Asking · Apple's model first…" : "Asking on this iPhone…") {
       let prompt = questionPrompt(entries: entries, reported: reported, causeText: causeText, sources: sources)
       let result = try await ai.ask(prompt)
-      answer = parseAnswer(result.text, knownIds: knownIds).answer
+      var parsed = parseAnswer(result.text, knownIds: knownIds).answer
+      if causeStatus != .confirmed && parsed.unknown.isEmpty {
+        // The record itself says the cause has no source: code states it even if the model didn't.
+        parsed.unknown.append("Why the crew waited: no note records a cause")
+      }
+      answer = parsed
       answerResult = result
       log("question", result)
     }

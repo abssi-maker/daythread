@@ -103,6 +103,9 @@ export interface Answer {
 }
 
 /** Question lines: `SUPPORTED|text|N1,N2,P1` and `UNKNOWN|text`. */
+/** Text a small model may copy from the format instead of answering; never shown. */
+const FORMAT_ECHOES = ["a fact the sources show", "something no source shows", "what the sources support", "what no source establishes", "concrete truck arrived", "why the pour started late"];
+
 export function parseAnswer(output: string, knownIds: Set<string>): ParseResult<Answer> & { answer: Answer } {
   const answer: Answer = { supported: [], unknown: [] };
   const unresolved: string[] = [];
@@ -110,9 +113,13 @@ export function parseAnswer(output: string, knownIds: Set<string>): ParseResult<
   for (const raw of output.split("\n")) {
     const line = cleanLine(raw);
     if (!line) continue;
-    const parts = line.split("|").map((p) => p.trim());
+    const parts = line.replace(/></g, "|").replace(/[<>]/g, "").split("|").map((p) => p.trim());
     const tag = parts[0]?.toUpperCase();
-    if (tag === "SUPPORTED" && parts.length >= 3 && parts[1]) {
+    if (parts[1] && FORMAT_ECHOES.some((e) => parts[1].toLowerCase().includes(e))) {
+      dropped++;
+      continue;
+    }
+    if (tag === "SUPPORTED" && parts.length >= 3 && parts[1] && !answer.supported.some((x) => x.text === parts[1])) {
       const ids = splitIds(parts[2]);
       const bad = ids.filter((id) => !knownIds.has(id));
       if (ids.length === 0 || bad.length > 0) {
@@ -121,7 +128,7 @@ export function parseAnswer(output: string, knownIds: Set<string>): ParseResult<
         continue;
       }
       answer.supported.push({ text: parts[1], sources: ids });
-    } else if (tag === "UNKNOWN" && parts[1]) {
+    } else if (tag === "UNKNOWN" && parts[1] && !answer.unknown.includes(parts[1])) {
       answer.unknown.push(parts[1]);
     }
   }
@@ -234,10 +241,13 @@ export function questionPrompt(
   const reportedLines = reported.map((r) => `Reported: ${r.text} [${r.source}]`).join("\n");
   return [
     "You answer questions about a construction daily log using only the listed sources.",
-    "Reply with lines only, no other text:",
-    "SUPPORTED|<what the sources support>|<source IDs, comma separated>",
-    "UNKNOWN|<what no source establishes>",
-    "Use only these source IDs. A report of what someone said is not a verified cause.",
+    "Reply with lines only, no other text, in exactly this form:",
+    "SUPPORTED|a fact the sources show|source IDs, comma separated",
+    "UNKNOWN|something no source shows",
+    "Use only the source IDs listed below. A report of what someone said is not a verified cause.",
+    "Format example only (not today's record, never copy it):",
+    "SUPPORTED|Concrete truck arrived at 09:05|X1",
+    "UNKNOWN|Why the pour started late",
     "",
     "Sources:",
     sourceListForPrompt(sources),

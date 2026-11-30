@@ -71,6 +71,10 @@ export async function askQuestion(
     parsed = parseAnswer(result.response.text(), ids);
   }
   const source = result.response.inferenceSource ?? "unknown";
+  if (!/confirmed/.test(causeText) && parsed.answer.unknown.length === 0) {
+    // The record itself says the cause has no source: code states it even if the model didn't.
+    parsed.answer.unknown.push("Why the crew waited: no note records a cause");
+  }
   return {
     question,
     answer: parsed.answer,
