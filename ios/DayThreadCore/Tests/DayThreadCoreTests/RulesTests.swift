@@ -68,4 +68,18 @@ final class RulesTests: XCTestCase {
     XCTAssertTrue(isOnDevice(modelVersion: "apple-foundation-models-system-language-model"))
     XCTAssertFalse(isOnDevice(modelVersion: "gemini-3.1-flash-lite"))
   }
+
+  func testPlaceholderFormatAndInventedReport() {
+    let notes: [Source] = [.note("N1", time: "14:10", text: "crew waiting for delivery at Bay B"),
+                           .note("N4", time: "13:50", text: "supplier called: truck held at their yard")]
+    let out = """
+    ENTRY|14:10|<crew waiting for delivery at Bay B|N1>
+    REPORTED|<delivery arrived at Bay B><N1>
+    REPORTED|Supplier said the truck was held at their yard|N4
+    """
+    let r = parseDraft(out, knownIds: ["N1", "N4"], notes: notes)
+    XCTAssertEqual(r.entries.items.map(\.text), ["crew waiting for delivery at Bay B"])
+    XCTAssertEqual(r.reported.items.map(\.source), ["N4"])
+    XCTAssertEqual(r.reported.dropped, 1)
+  }
 }

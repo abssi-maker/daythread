@@ -62,13 +62,24 @@ public struct ParseResult<T: Sendable>: Sendable {
 }
 
 private func splitIds(_ raw: String) -> [String] {
-  raw.split(whereSeparator: { $0 == "," || $0.isWhitespace }).map { $0.uppercased() }.filter { !$0.isEmpty }
+  raw.trimmingCharacters(in: CharacterSet(charactersIn: "[]()<> "))
+    .split(whereSeparator: { $0 == "," || $0.isWhitespace }).map { $0.uppercased() }.filter { !$0.isEmpty }
+}
+
+/// Words that mark a note as second-hand (someone said it). Only such a note can back a REPORTED line.
+private let reportingWords = ["said", "says", "called", "reported", "told", "confirmed", "emailed", "texted", "according", "claims", "claimed"]
+
+private func isReportingNote(_ s: Source?) -> Bool {
+  guard let text = s?.text?.lowercased() else { return false }
+  return reportingWords.contains { text.contains($0) }
 }
 
 private func cleanLine(_ line: Substring) -> String {
   var s = line.trimmingCharacters(in: .whitespaces)
   if let first = s.first, "-*•".contains(first) { s = String(s.dropFirst()).trimmingCharacters(in: .whitespaces) }
-  return s.trimmingCharacters(in: CharacterSet(charactersIn: "`"))
+  // Small local models sometimes copy the format's placeholders: "<text|N1>" or "<text><N1>".
+  s = s.replacingOccurrences(of: "><", with: "|").replacingOccurrences(of: "<", with: "").replacingOccurrences(of: ">", with: "")
+  return s.trimmingCharacters(in: CharacterSet(charactersIn: "`*"))
 }
 
 private func isTime(_ s: String) -> Bool {
@@ -76,7 +87,8 @@ private func isTime(_ s: String) -> Bool {
 }
 
 /// Draft lines: `ENTRY|HH:MM|text|N1` and `REPORTED|text|N4`. Cause lines are ignored: code owns the cause.
-public func parseDraft(_ output: String, knownIds: Set<String>) -> (entries: ParseResult<Entry>, reported: ParseResult<Reported>) {
+/// `notes`, when given, lets code refuse a REPORTED line whose note doesn't record anyone saying anything.
+public func parseDraft(_ output: String, knownIds: Set<String>, notes: [Source] = []) -> (entries: ParseResult<Entry>, reported: ParseResult<Reported>) {
   var entries = ParseResult<Entry>()
   var reported = ParseResult<Reported>()
   for raw in output.split(separator: "\n") {
@@ -95,6 +107,9 @@ public func parseDraft(_ output: String, knownIds: Set<String>) -> (entries: Par
       guard let id = splitIds(parts[2]).first, knownIds.contains(id) else {
         if let id = splitIds(parts[2]).first { reported.unresolved.append(id) }
         reported.dropped += 1; continue
+      }
+      if !notes.isEmpty, !isReportingNote(notes.first { $0.id == id }) {
+        reported.dropped += 1; continue // the model invented a report: the note is an observation, not a quote
       }
       reported.items.append(Reported(text: parts[1], source: id))
     } else if tag == "ENTRY" {
@@ -220,11 +235,18 @@ public func sourceListForPrompt(_ sources: [Source]) -> String {
 
 public let draftInstructions = """
 You turn a construction superintendent's field notes into daily log entries.
-Reply with lines only, no other text:
-ENTRY|HH:MM|<what was observed, short, past tense>|<note ID>
-REPORTED|<what someone said or reported, attributed>|<note ID>
-Rules: one ENTRY per observed event, using the note's own time. Use only the note IDs given.
-Never state a cause, a fault or a duration that no note states. If a note records what someone said, write a REPORTED line, not a fact.
+Reply with lines only, no other text, in exactly this form:
+ENTRY|time|what was observed|note ID
+REPORTED|what someone said|note ID
+Write one ENTRY per note that records something seen, using that note's time. Write a REPORTED line only for a note where someone said, called or reported something; otherwise never write REPORTED.
+Never state a cause, a fault or a duration that no note states. Use only the note IDs given.
+
+Example notes:
+N1: 09:05 concrete truck arrived at gate 2
+N2: 09:40 inspector said rebar spacing is fine
+Example reply:
+ENTRY|09:05|Concrete truck arrived at gate 2|N1
+REPORTED|Inspector said rebar spacing is fine|N2
 """
 
 public func draftPrompt(notes: [Source]) -> String {

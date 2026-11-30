@@ -115,11 +115,11 @@ final class RecordStore: ObservableObject {
     await run(online ? "Drafting · Apple's model first…" : "Drafting on this iPhone…") {
       let ids = knownIds
       var result = try await ai.draft(notes: notes)
-      var parsed = parseDraft(result.text, knownIds: ids)
+      var parsed = parseDraft(result.text, knownIds: ids, notes: notes)
       if !parsed.entries.unresolved.isEmpty || !parsed.reported.unresolved.isEmpty || parsed.entries.items.isEmpty {
         // Code checks every source ID: one re-ask, then anything unresolved stays dropped.
         result = try await ai.reask(notes: notes, validIds: ids.sorted())
-        parsed = parseDraft(result.text, knownIds: ids)
+        parsed = parseDraft(result.text, knownIds: ids, notes: notes)
       }
       unresolvedCount = parsed.entries.unresolved.count + parsed.reported.unresolved.count
       droppedCount = parsed.entries.dropped + parsed.reported.dropped
