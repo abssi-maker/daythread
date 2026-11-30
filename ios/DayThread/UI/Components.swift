@@ -188,6 +188,6 @@ struct CauseCard: View {
   let open: (String) -> Void
 
   var body: some View {
-    GapRow(state: state, text: text, reported: reported, sources: sources, rejected: rejected, open: open)
+    UnknownRow(state: state, text: text, reported: reported, sources: sources, rejected: rejected, request: nil, open: open)
   }
 }

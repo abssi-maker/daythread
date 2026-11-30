@@ -110,7 +110,7 @@ struct ReviewView: View {
 
   private var causeReview: some View {
     VStack(alignment: .leading, spacing: 12) {
-      SectionLabel(text: "The cause")
+      SectionLabel(text: "Open question")
       CauseCard(state: store.causeStatus, text: store.causeText, reported: store.reported, sources: store.sources, rejected: store.rejected) {
         opened = OpenedSource(id: $0)
       }

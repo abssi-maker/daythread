@@ -43,7 +43,9 @@ struct HistoryView: View {
             if rev.checks.photosTotal > 0 { check("Board photo opens · undated", ok: true) }
             check("\(rev.checks.unresolvedIds) source IDs that didn't resolve", ok: rev.checks.unresolvedIds == 0)
             ForEach(rev.reported, id: \.self) { r in check("Supplier report attributed to \(r.source)", ok: true) }
-            Text(rev.causeText).font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
+            Text(rev.causeText.contains("confirmed") ? rev.causeText
+                 : (rev.reported.isEmpty ? "Open question: why the delivery ran late" : "Open question · supplier's word recorded, not verified"))
+              .font(.subheadline.weight(.semibold)).foregroundStyle(Theme.ink)
             Divider().padding(.vertical, 2)
             SectionLabel(text: "Routes, read from each response")
             ForEach(Array(rev.routes.enumerated()), id: \.offset) { _, route in
