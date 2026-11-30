@@ -13,6 +13,7 @@ struct RecordView: View {
   @State private var pickedPhoto: PhotosPickerItem?
   @State private var opened: OpenedSource?
   @State private var composing = false
+  @State private var scroll = ScrollPosition(edge: .top)
   @FocusState private var typing: Bool
 
   private var showComposer: Bool { store.entries.isEmpty || composing }
@@ -42,6 +43,10 @@ struct RecordView: View {
         .animation(.snappy, value: store.notes.count)
         .animation(.snappy, value: store.entries.isEmpty)
       }
+      .scrollPosition($scroll)
+      // A new note, or the keyboard opening, keeps the latest note in view above the composer.
+      .onChange(of: store.notes.count) { _, _ in revealLatestNote() }
+      .onChange(of: typing) { _, isTyping in if isTyping { revealLatestNote() } }
       .scrollDismissesKeyboard(.interactively)
       .background(Theme.bg)
       .safeAreaInset(edge: .bottom) { bottomBar }
@@ -157,6 +162,7 @@ struct RecordView: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
+    .id("note-\(n.id)")
     .accessibilityIdentifier("note-\(n.id)")
     .transition(.opacity.combined(with: .move(edge: .bottom)))
   }
@@ -332,6 +338,14 @@ struct RecordView: View {
     .frame(maxWidth: .infinity, alignment: .leading)
     .background(Theme.reportedBg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     .accessibilityIdentifier("error-card")
+  }
+
+  private func revealLatestNote() {
+    guard store.entries.isEmpty, let last = store.notes.last else { return }
+    Task { @MainActor in
+      try? await Task.sleep(for: .milliseconds(120))
+      withAnimation(.snappy) { scroll.scrollTo(id: "note-\(last.id)", anchor: .bottom) }
+    }
   }
 
   private func addNote() {
