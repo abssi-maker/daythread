@@ -171,7 +171,9 @@ struct RecordView: View {
         if let r = store.answerResult, store.answer != nil { RouteMark(result: r) }
       }
       Text(fixedQuestion).font(.headline).foregroundStyle(Theme.ink)
-      if let answer = store.answer {
+      if store.busy?.hasPrefix("Asking") == true {
+        ThinkingLines(label: "Checking the record…").transition(.opacity)
+      } else if let answer = store.answer {
         VStack(alignment: .leading, spacing: 10) {
           ForEach(answer.supported, id: \.self) { s in
             VStack(alignment: .leading, spacing: 6) {
@@ -209,6 +211,7 @@ struct RecordView: View {
     case .waiting, .reading:
       photoRow(title: "Board photo", subtitle: store.photoState == .reading ? "Reading with Gemini…" : "No date · Waiting for Gemini",
                icon: store.photoState == .reading ? "cloud" : "clock")
+        .overlay { if store.photoState == .reading { RoundedRectangle(cornerRadius: 18).fill(.clear).shimmerTinted() } }
         .accessibilityIdentifier("photo-waiting")
     case let .failed(message):
       VStack(alignment: .leading, spacing: 8) {
@@ -339,21 +342,22 @@ struct TrailingIconLabel: LabelStyle {
 
 /// Placeholder rows while the model drafts: the screen never freezes or goes blank.
 struct SkeletonThread: View {
-  @State private var phase = false
   var body: some View {
     VStack(alignment: .leading, spacing: 20) {
-      Label("Writing on this iPhone…", systemImage: "apple.intelligence")
+      Label("Drafting from your notes…", systemImage: "apple.intelligence")
         .font(.subheadline.weight(.medium))
         .foregroundStyle(AngularGradient(colors: Theme.glow, center: .center))
-      ForEach(0..<3, id: \.self) { i in
-        VStack(alignment: .leading, spacing: 8) {
-          RoundedRectangle(cornerRadius: 6).fill(Theme.sunken).frame(width: [240, 190, 220][i], height: 18)
-          RoundedRectangle(cornerRadius: 4).fill(Theme.sunken).frame(width: 90, height: 12)
+        .symbolEffect(.breathe, options: .repeating)
+      VStack(alignment: .leading, spacing: 20) {
+        ForEach(0..<3, id: \.self) { i in
+          VStack(alignment: .leading, spacing: 8) {
+            RoundedRectangle(cornerRadius: 6).fill(Theme.sunken).frame(width: [240, 190, 220][i], height: 18)
+            RoundedRectangle(cornerRadius: 4).fill(Theme.sunken).frame(width: 90, height: 12)
+          }
         }
       }
+      .shimmer()
     }
-    .opacity(phase ? 1 : 0.5)
-    .onAppear { withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) { phase = true } }
     .accessibilityLabel("Drafting")
     .accessibilityIdentifier("skeleton")
   }

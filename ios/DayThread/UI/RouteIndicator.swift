@@ -109,3 +109,65 @@ struct BusyOverlay: View {
     .glassEffect(.regular, in: .capsule)
   }
 }
+
+/// A soft highlight that sweeps across placeholder shapes while a model works (Apple Intelligence-like, subtle).
+struct Shimmer: ViewModifier {
+  var tint: [Color] = [.clear, .white.opacity(0.55), .clear]
+  @State private var x: CGFloat = -1
+
+  func body(content: Content) -> some View {
+    content
+      .overlay {
+        GeometryReader { g in
+          LinearGradient(colors: tint, startPoint: .leading, endPoint: .trailing)
+            .frame(width: g.size.width * 0.6)
+            .offset(x: x * g.size.width * 1.2)
+            .blendMode(.plusLighter)
+        }
+        .mask(content)
+        .allowsHitTesting(false)
+      }
+      .onAppear {
+        withAnimation(.easeInOut(duration: 1.4).repeatForever(autoreverses: false)) { x = 1 }
+      }
+  }
+}
+
+extension View {
+  func shimmer() -> some View { modifier(Shimmer()) }
+}
+
+/// What the screen shows while a model is working: placeholder lines with a moving sheen and a breathing mark.
+struct ThinkingLines: View {
+  let label: String
+  var lines: [CGFloat] = [0.9, 0.7]
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Label(label, systemImage: "apple.intelligence")
+        .font(.subheadline.weight(.medium))
+        .foregroundStyle(AngularGradient(colors: Theme.glow, center: .center))
+        .symbolEffect(.breathe, options: .repeating)
+      GeometryReader { g in
+        VStack(alignment: .leading, spacing: 8) {
+          ForEach(Array(lines.enumerated()), id: \.offset) { _, w in
+            Capsule().fill(Theme.sunken).frame(width: g.size.width * w, height: 12)
+          }
+        }
+        .shimmer()
+      }
+      .frame(height: CGFloat(lines.count) * 20)
+    }
+    .accessibilityElement(children: .combine)
+  }
+}
+
+extension View {
+  /// A blue sheen for work happening on Gemini.
+  func shimmerTinted() -> some View {
+    overlay {
+      Rectangle().fill(Color.blue.opacity(0.10)).modifier(Shimmer(tint: [.clear, Color.blue.opacity(0.25), .clear]))
+    }
+    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+    .allowsHitTesting(false)
+  }
+}
