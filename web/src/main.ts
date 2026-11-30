@@ -27,8 +27,6 @@ const browserRoutes: Route[] = [];
 let freshUntil = 0;
 /** Private (this device's model answered) or cloud (Gemini answered): the whole page changes look, like Chrome's private window. */
 type Mode = "private" | "cloud";
-let mode: Mode = "cloud";
-let animatedRoutes = 0;
 const SUGGESTIONS = [FIXED_QUESTION, "Why did the crew wait?", "What does the board photo say, and when?"];
 
 /** What this browser says about its own model (Chrome's Gemini Nano), before any question. */
@@ -50,42 +48,6 @@ const chip = (id: string, s?: Source) => {
   const undated = s?.kind === "photo" && !s.dateVisible ? `<em>undated</em>` : "";
   return `<button class="chip" data-source="${esc(id)}"><b>${esc(id)}</b>${snippet ? `<span>${esc(snippet)}</span>` : ""}${undated}<i aria-hidden="true">↗</i></button>`;
 };
-
-function routeMark(src: string) {
-  const local = src === "on_device";
-  return `<span class="mark ${local ? "device" : "cloud"}" title="inferenceSource: ${esc(src)}">${local ? icon.laptop : icon.cloud}${
-    local ? "On this device" : "Gemini · cloud"
-  }<code>${esc(src)}</code></span>`;
-}
-
-function routeMeter(lastRoute?: Route) {
-  const last = lastRoute?.source;
-  const ready = localModel === "available";
-  const localSub =
-    localModel === "checking" ? "Checking…" : ready
-        ? "Gemini Nano · ready"
-        : localModel === "unavailable"
-          ? "No local model"
-          : localModel === "downloading"
-            ? "Gemini Nano · downloading"
-            : "Gemini Nano · not downloaded";
-  const side = last === "on_device" ? "left" : last ? "right" : "";
-  const status = !ready
-    ? localModel === "unavailable"
-      ? "No model on this device · questions go to Gemini"
-      : "Local model not ready yet · questions go to Gemini"
-    : "Questions run in this browser first · Gemini when it can't";
-  return `<div class="meter" id="route-meter">
-    <div class="ep ${last === "on_device" ? "on" : ""} ${ready ? "" : "dim"} device">${icon.laptop}<div><b>This browser</b><small>${localSub}</small></div></div>
-    <div class="track">${side ? `<span class="dot ${side} ${browserRoutes.length !== animatedRoutes ? "go" : ""}"></span>` : ""}</div>
-    <div class="ep ${last && last !== "on_device" ? "on" : ""} cloud right">${icon.cloud}<div><b>Gemini</b><small>Cloud</small></div></div>
-    <p class="meter-status">${
-      ask.state === "asking" || update.state === "writing"
-        ? `<span class="spin"></span>${ask.state === "asking" ? "Asking…" : "Writing the owner update…"}`
-        : esc(lastRoute ? lastRoute.reason : status)
-    }</p>
-  </div>`;
-}
 
 function render() {
   if (!rev) {
@@ -110,12 +72,12 @@ function render() {
   const published = rev.publishedAt?.toDate?.();
   const when = published ? published.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
 
-  const gapTitle = state === "unknown" ? "Unknown" : state === "not_verified" ? "Not verified" : esc(causeLabel(rev.cause, rev.reported));
+  const gapTitle = state === "confirmed" ? "Confirmed" : "Unknown";
   const gapText =
     state === "unknown"
       ? "No note or photo says why. It stays Unknown until a source does."
       : state === "not_verified"
-        ? "Someone reported a reason. Nobody on site saw it, so it isn't the cause of record."
+        ? "Nobody on site saw why. The supplier's explanation is below: attributed, not verified."
         : "Confirmed against its source at review.";
 
   app.innerHTML = `
@@ -139,13 +101,13 @@ function render() {
                 <div class="chips">${e.sources.map((id) => chip(id, byId.get(id))).join("")}</div></li>`,
               )
               .join("")}
-            <li class="gap ${state}">
+            <li class="gap ${state}"><svg class="fray" viewBox="0 0 28 70" aria-hidden="true"><path d="M14 0 Q11 35 2 70 M14 0 Q13 35 8 64 M14 0 Q14 35 14 70 M14 0 Q15 35 19 60 M14 0 Q17 35 25 66" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
               <div class="gap-card">
-                <p class="label">Why the crew waited</p>
+                <p class="gap-q">Why the crew waited:</p>
                 <p class="gap-title">${gapTitle}</p>
                 <p class="muted">${gapText}</p>
                 ${rev.reported
-                  .map((r) => `<div class="reported"><p><strong>Supplier reported:</strong> ${esc(r.text)}</p>${chip(r.source, byId.get(r.source))}</div>`)
+                  .map((r) => `<div class="reported"><p class="rep-label">Supplier reported · not verified</p><p>${esc(r.text)}</p>${chip(r.source, byId.get(r.source))}</div>`)
                   .join("")}
               </div>
             </li>
@@ -242,7 +204,6 @@ function render() {
     }),
   );
   app.querySelector("#update")?.addEventListener("click", onUpdate);
-  animatedRoutes = browserRoutes.length;
   app.querySelector("#copy")?.addEventListener("click", () => {
     if (ownerDone) navigator.clipboard?.writeText(ownerDone.text);
   });
@@ -282,12 +243,10 @@ function routeDot() {
 
 /** Apply a result and give the content it produced a soft halo in its route's colour. */
 function commit(next: Mode, _reason: string, update: () => void) {
-  mode = next;
+  void next;
   update();
   render();
-  haloTarget = next;
 }
-let haloTarget: Mode | null = null;
 
 function routeLine(r: Route) {
   const local = r.source === "on_device";
