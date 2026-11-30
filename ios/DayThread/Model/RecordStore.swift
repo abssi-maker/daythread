@@ -1,4 +1,5 @@
 import Combine
+import FirebaseAnalytics
 import DayThreadCore
 import SwiftUI
 import UIKit
@@ -229,6 +230,11 @@ final class RecordStore: ObservableObject {
     routes.append(RouteLog(task: task, device: "iPhone", model: result.modelVersion))
     lastResult = result
     lastLatency = Date().timeIntervalSince(callStart)
+    // Analytics: the real local/cloud split, per task (queued offline, sent when back online).
+    Analytics.logEvent("ai_route", parameters: [
+      "task": task, "source": result.onDevice ? "on_device" : "in_cloud",
+      "model": result.modelVersion, "ms": Int((lastLatency ?? 0) * 1000), "platform": "ios",
+    ])
     lastReason = Self.reason(task: task, result: result, online: online)
   }
 

@@ -72,12 +72,11 @@ function render() {
   const published = rev.publishedAt?.toDate?.();
   const when = published ? published.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "";
 
-  const gapTitle = state === "confirmed" ? "Confirmed" : "Unknown";
   const gapText =
     state === "unknown"
-      ? "No note or photo says why. It stays Unknown until a source does."
+      ? "No note records why, so the log doesn't say. Dana can add a source."
       : state === "not_verified"
-        ? "Nobody on site saw why. The supplier's explanation is below: attributed, not verified."
+        ? "Still open: nobody on site saw why. The supplier's word is recorded below."
         : "Confirmed against its source at review.";
 
   app.innerHTML = `
@@ -103,8 +102,8 @@ function render() {
               .join("")}
             <li class="gap ${state}"><svg class="fray" viewBox="0 0 28 70" aria-hidden="true"><path d="M14 0 Q11 35 2 70 M14 0 Q13 35 8 64 M14 0 Q14 35 14 70 M14 0 Q15 35 19 60 M14 0 Q17 35 25 66" fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round"/></svg>
               <div class="gap-card">
-                <p class="gap-q">Why the crew waited:</p>
-                <p class="gap-title">${gapTitle}</p>
+                <p class="label">${state === "confirmed" ? "Cause confirmed" : "Open question"}</p>
+                <p class="entry">${state === "confirmed" ? esc(causeLabel(rev.cause, rev.reported)) : "Why did the delivery run late?"}</p>
                 <p class="muted">${gapText}</p>
                 ${rev.reported
                   .map((r) => `<div class="reported"><p class="rep-label">Supplier reported · not verified</p><p>${esc(r.text)}</p>${chip(r.source, byId.get(r.source))}</div>`)

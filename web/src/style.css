@@ -184,3 +184,11 @@ dialog img { width: 100%; border-radius: 16px; margin: 10px 0; }
 .original { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin: 4px 0 8px; }
 dialog .ghost { margin-top: 16px; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; } }
+
+.gap-head { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+.gap-head .entry { margin: 0; }
+.pill { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--sunken); color: var(--ink-2); }
+.pill.confirmed { background: var(--device-bg); color: var(--device); }
+.gap-card .muted { font-size: 15px; }
+.fray { width: 22px; height: 34px; left: -4px; }
+.thread li.gap { padding-top: 26px; }

@@ -12,6 +12,8 @@
 		D1A000000000000000000003 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = D1B000000000000000000003 /* FirebaseAuth */; };
 		D1A000000000000000000004 /* FirebaseFirestore in Frameworks */ = {isa = PBXBuildFile; productRef = D1B000000000000000000004 /* FirebaseFirestore */; };
 		D1A000000000000000000005 /* DayThreadCore in Frameworks */ = {isa = PBXBuildFile; productRef = D1B000000000000000000005 /* DayThreadCore */; };
+		D1A000000000000000000006 /* FirebaseRemoteConfig in Frameworks */ = {isa = PBXBuildFile; productRef = D1B000000000000000000006 /* FirebaseRemoteConfig */; };
+		D1A000000000000000000007 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = D1B000000000000000000007 /* FirebaseAnalytics */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +38,8 @@
 				D1A000000000000000000003 /* FirebaseAuth in Frameworks */,
 				D1A000000000000000000004 /* FirebaseFirestore in Frameworks */,
 				D1A000000000000000000005 /* DayThreadCore in Frameworks */,
+				D1A000000000000000000006 /* FirebaseRemoteConfig in Frameworks */,
+				D1A000000000000000000007 /* FirebaseAnalytics in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -83,6 +87,8 @@
 				D1B000000000000000000003 /* FirebaseAuth */,
 				D1B000000000000000000004 /* FirebaseFirestore */,
 				D1B000000000000000000005 /* DayThreadCore */,
+				D1B000000000000000000006 /* FirebaseRemoteConfig */,
+				D1B000000000000000000007 /* FirebaseAnalytics */,
 			);
 			productName = DayThread;
 			productReference = D1C000000000000000000001 /* DayThread.app */;
@@ -311,6 +317,16 @@
 			isa = XCSwiftPackageProductDependency;
 			package = D23000000000000000000002 /* XCLocalSwiftPackageReference "DayThreadCore" */;
 			productName = DayThreadCore;
+		};
+		D1B000000000000000000006 /* FirebaseRemoteConfig */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D23000000000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseRemoteConfig;
+		};
+		D1B000000000000000000007 /* FirebaseAnalytics */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = D23000000000000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+			productName = FirebaseAnalytics;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

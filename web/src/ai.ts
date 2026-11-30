@@ -1,21 +1,21 @@
 import { getAI, getGenerativeModel, GoogleAIBackend, InferenceMode, type InferenceSource } from "firebase/ai";
+import { cloudModelName, logRoute } from "./config";
 import { firebaseApp } from "./firebase";
 import { ownerUpdatePrompt, parseAnswer, questionPrompt, type Answer, type Entry, type Reported, type Source } from "./rules";
 
 const ai = getAI(firebaseApp, { backend: new GoogleAIBackend() });
-const cloudModelName = import.meta.env.VITE_CLOUD_MODEL || "gemini-3.1-flash-lite";
-
 // Questions about the open record: this browser's model first (Chrome's Gemini Nano), Gemini when there is none.
 // Same code on every device; on a phone without a local model it returns inferenceSource "in_cloud".
-const localFirst = getGenerativeModel(ai, {
-  mode: InferenceMode.PREFER_ON_DEVICE,
-  inCloudParams: { model: cloudModelName },
-});
 // The owner update: polished writing for someone outside the site goes to Gemini on purpose.
-const cloudOnly = getGenerativeModel(ai, {
-  mode: InferenceMode.ONLY_IN_CLOUD,
-  inCloudParams: { model: cloudModelName },
-});
+// The cloud model's name comes from Remote Config.
+let models: Promise<{ localFirst: ReturnType<typeof getGenerativeModel>; cloudOnly: ReturnType<typeof getGenerativeModel> }> | null = null;
+function getModels() {
+  models ??= cloudModelName().then((model) => ({
+    localFirst: getGenerativeModel(ai, { mode: InferenceMode.PREFER_ON_DEVICE, inCloudParams: { model } }),
+    cloudOnly: getGenerativeModel(ai, { mode: InferenceMode.ONLY_IN_CLOUD, inCloudParams: { model } }),
+  }));
+  return models;
+}
 
 let deviceInit: Promise<void> | null = null;
 
@@ -55,6 +55,7 @@ export async function askQuestion(
   localAvailable: boolean,
 ): Promise<AskResult> {
   // Must follow a user gesture; falls back to the cloud when no local model exists.
+  const { localFirst } = await getModels();
   deviceInit ??= localFirst.initializeDeviceModel().catch(() => undefined);
   await deviceInit;
 
@@ -71,6 +72,7 @@ export async function askQuestion(
     parsed = parseAnswer(result.response.text(), ids);
   }
   const source = result.response.inferenceSource ?? "unknown";
+  logRoute("question", source, performance.now() - t0);
   if (!/confirmed/.test(causeText) && parsed.answer.unknown.length === 0) {
     // The record itself says the cause has no source: code states it even if the model didn't.
     parsed.answer.unknown.push("Why the crew waited: no note records a cause");
@@ -87,7 +89,9 @@ export async function askQuestion(
 
 export async function ownerUpdate(entries: Entry[], reported: Reported[], causeText: string, sources: Source[]): Promise<UpdateResult> {
   const t0 = performance.now();
+  const { cloudOnly } = await getModels();
   const result = await cloudOnly.generateContent(ownerUpdatePrompt(entries, reported, causeText, sources));
+  logRoute("owner_update", result.response.inferenceSource ?? "in_cloud", performance.now() - t0);
   return {
     text: result.response.text().trim(),
     route: {

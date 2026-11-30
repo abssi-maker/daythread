@@ -49,9 +49,9 @@ struct ThreadView: View {
         .trim(from: 0, to: drawn)
         .stroke(Theme.thread, style: StrokeStyle(lineWidth: 1.6, lineCap: .round))
         Fray()
-          .stroke(Theme.thread.opacity(0.8), style: StrokeStyle(lineWidth: 1, lineCap: .round))
-          .frame(width: 28, height: 70)
-          .offset(x: -7, y: max(10, h - 120))
+          .stroke(Theme.thread.opacity(0.7), style: StrokeStyle(lineWidth: 1, lineCap: .round))
+          .frame(width: 22, height: 34)
+          .offset(x: -4, y: max(10, h - 120))
           .opacity(drawn >= 0.99 ? 1 : 0)
       }
     }
@@ -156,7 +156,8 @@ struct NoteLink: View {
   }
 }
 
-/// Where the thread frays: the cause nobody saw.
+/// Where the thread frays: an open question, not a verdict. Nobody saw why the delivery ran late, so the log
+/// doesn't say; it asks for a source instead.
 struct UnknownRow: View {
   let state: CauseState
   let text: String
@@ -168,12 +169,16 @@ struct UnknownRow: View {
 
   var body: some View {
     VStack(alignment: .leading, spacing: 6) {
-      Text("Why the crew waited:").font(.title3).foregroundStyle(Theme.ink2)
-      Text(headline)
-        .font(.system(size: 40, weight: .bold))
-        .foregroundStyle(state == .confirmed ? Theme.device : Theme.ink2)
-        .contentTransition(.opacity)
-      Text(detail).font(.body).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
+      HStack(spacing: 8) {
+        Image(systemName: state == .confirmed ? "checkmark.circle.fill" : "circle.dashed")
+          .foregroundStyle(state == .confirmed ? Theme.device : Theme.ink2)
+        Text(state == .confirmed ? "Cause confirmed" : "Open question").font(.subheadline.weight(.semibold))
+          .foregroundStyle(Theme.ink2)
+      }
+      Text(state == .confirmed ? text : "Why did the delivery run late?")
+        .font(.title3.weight(.bold)).foregroundStyle(Theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+      Text(detail).font(.subheadline).foregroundStyle(Theme.ink2).fixedSize(horizontal: false, vertical: true)
       ForEach(reported, id: \.self) { r in
         VStack(alignment: .leading, spacing: 6) {
           Text("Supplier reported · not verified").font(.caption.weight(.semibold)).foregroundStyle(Theme.reported)
@@ -185,7 +190,7 @@ struct UnknownRow: View {
         .background(Theme.reportedBg, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
       }
       ForEach(rejected, id: \.self) { id in
-        Label("\(id) checked at review: doesn't support the cause", systemImage: "xmark.circle")
+        Label("\(id) checked at review: doesn't support a cause", systemImage: "xmark.circle")
           .font(.footnote).foregroundStyle(Theme.ink2)
           .accessibilityIdentifier("rejected-\(id)")
       }
@@ -195,22 +200,16 @@ struct UnknownRow: View {
           .accessibilityIdentifier("request-banner")
       }
     }
-    .padding(.top, 34)
+    .padding(.top, 26)
     .padding(.leading, 6)
     .accessibilityIdentifier("cause-row")
   }
 
-  private var headline: String {
-    switch state {
-    case .unknown, .not_verified: return "Unknown"
-    case .confirmed: return "Confirmed"
-    }
-  }
   private var detail: String {
     switch state {
-    case .unknown: return "No note records a cause."
-    case .not_verified: return "Nobody on site saw why. The supplier's explanation is below: attributed, not verified."
-    case .confirmed: return text
+    case .unknown: return "No note records why, so the log doesn't say. Add a source when you have one."
+    case .not_verified: return "Still open: nobody on site saw why. The supplier's word is recorded below."
+    case .confirmed: return "Confirmed against its source at review."
     }
   }
 }
