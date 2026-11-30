@@ -281,7 +281,14 @@ struct RecordView: View {
       if showComposer { composer }
     }
     .padding(.horizontal, 16)
+    .padding(.top, 18)
     .padding(.bottom, 4)
+    .background {
+      // content fades out under the bar instead of colliding with it
+      LinearGradient(stops: [.init(color: Theme.bg.opacity(0), location: 0), .init(color: Theme.bg, location: 0.35)],
+                     startPoint: .top, endPoint: .bottom)
+        .ignoresSafeArea(edges: .bottom)
+    }
   }
 
   private var composer: some View {

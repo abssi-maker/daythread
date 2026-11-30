@@ -113,7 +113,8 @@ public func parseDraft(_ output: String, knownIds: Set<String>, notes: [Source] 
           sources = [sameTime[0].id]
         }
       }
-      entries.items.append(Entry(time: parts[1], text: parts[2], sources: sources))
+      let text = parts[2].prefix(1).uppercased() + parts[2].dropFirst()
+      entries.items.append(Entry(time: parts[1], text: text, sources: sources))
     } else if tag == "REPORTED", parts.count >= 3, !parts[1].isEmpty {
       guard let id = splitIds(parts[2]).first, knownIds.contains(id) else {
         if let id = splitIds(parts[2]).first { reported.unresolved.append(id) }
