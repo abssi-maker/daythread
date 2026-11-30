@@ -78,7 +78,7 @@ final class RulesTests: XCTestCase {
     REPORTED|Supplier said the truck was held at their yard|N4
     """
     let r = parseDraft(out, knownIds: ["N1", "N4"], notes: notes)
-    XCTAssertEqual(r.entries.items.map(\.text), ["crew waiting for delivery at Bay B"])
+    XCTAssertEqual(r.entries.items.map(\.text), ["Crew waiting for delivery at Bay B"])
     XCTAssertEqual(r.reported.items.map(\.source), ["N4"])
     XCTAssertEqual(r.reported.dropped, 1)
   }
