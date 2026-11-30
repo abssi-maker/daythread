@@ -89,4 +89,13 @@ final class RulesTests: XCTestCase {
     let r = parseDraft("ENTRY|15:00|Crew resumed framing|N2", knownIds: ["N2", "N3"], notes: notes)
     XCTAssertEqual(r.entries.items.first?.sources, ["N3"])
   }
+
+  func testColonFormatAndCompleteness() {
+    let notes: [Source] = [.note("N1", time: "14:10", text: "crew waiting for delivery at Bay B"),
+                           .note("N2", time: "14:35", text: "unloading began at Bay B"),
+                           .note("N3", time: "15:00", text: "crew resumed framing")]
+    let r = parseDraft("N1: 14:10 crew waiting for delivery at Bay B|N1\nREPORTED|N2|N1", knownIds: ["N1", "N2", "N3"], notes: notes)
+    XCTAssertEqual(r.entries.items.map(\.sources), [["N1"], ["N2"], ["N3"]])
+    XCTAssertTrue(r.reported.items.isEmpty)
+  }
 }

@@ -94,7 +94,16 @@ public func parseDraft(_ output: String, knownIds: Set<String>, notes: [Source] 
   for raw in output.split(separator: "\n") {
     let line = cleanLine(raw)
     if line.isEmpty { continue }
-    let parts = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    var parts = line.split(separator: "|", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
+    // Small local models also answer as "N1: 14:10 crew waiting for delivery|N1": read it as an ENTRY.
+    if let m = line.range(of: #"^([A-Za-z]\d+)\s*:\s*(\d{1,2}:\d{2})\s+([^|]+)"#, options: .regularExpression) {
+      let head = String(line[m])
+      let id = String(head.prefix { $0 != ":" }).trimmingCharacters(in: .whitespaces)
+      let rest = head.drop { $0 != ":" }.dropFirst().trimmingCharacters(in: .whitespaces)
+      let time = String(rest.prefix { $0 != " " })
+      let text = rest.drop { $0 != " " }.trimmingCharacters(in: .whitespaces)
+      parts = ["ENTRY", time, text, id]
+    }
     let tag = parts.first?.uppercased()
     if tag == "ENTRY", parts.count >= 4, isTime(parts[1]), !parts[2].isEmpty {
       let ids = splitIds(parts[3])
@@ -128,6 +137,14 @@ public func parseDraft(_ output: String, knownIds: Set<String>, notes: [Source] 
       entries.dropped += 1
     } else if tag == "REPORTED" {
       reported.dropped += 1
+    }
+  }
+  // Completeness: every observation note ends up in the log. A note no line covers is kept verbatim, still linked.
+  if !notes.isEmpty {
+    let covered = Set(entries.items.flatMap(\.sources))
+    for n in notes where n.kind == .note && !covered.contains(n.id) && !isReportingNote(n) {
+      guard let time = n.time, let text = n.text else { continue }
+      entries.items.append(Entry(time: time, text: text.prefix(1).uppercased() + text.dropFirst(), sources: [n.id]))
     }
   }
   return (entries, reported)
