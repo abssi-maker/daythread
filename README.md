@@ -7,13 +7,14 @@
 <p align="center">
   <b>Close the daily record. Keep the sources.</b><br/>
   A construction daily log where every line is stitched to what someone actually saw,<br/>
-  drafted on the iPhone with no signal and checked in the browser, with Firebase AI Logic hybrid inference.
+  drafted on the iPhone with no signal and checked in the browser, with Firebase AI Logic hybrid inference<br/>and one record kept in sync between them by Cloud Firestore.
 </p>
 
 <p align="center">
   <a href="https://daythread-app.web.app"><b>Live web app</b></a> ·
   <a href="#demo-video"><b>Demo video</b></a> ·
   <a href="#hybrid-inference-each-route-has-a-reason"><b>How the hybrid works</b></a> ·
+  <a href="#sync-one-record-iphone--firestore--chrome"><b>How the sync works</b></a> ·
   <a href="#run-it"><b>Run it</b></a>
 </p>
 
@@ -21,6 +22,7 @@
   <img alt="iOS 26" src="https://img.shields.io/badge/iOS-26-000?logo=apple" />
   <img alt="Web: Chrome" src="https://img.shields.io/badge/Web-Chrome%20%2B%20Gemini%20Nano-4285F4?logo=googlechrome&logoColor=white" />
   <img alt="Firebase AI Logic" src="https://img.shields.io/badge/Firebase%20AI%20Logic-hybrid%20inference-FFCA28?logo=firebase&logoColor=black" />
+  <img alt="Cloud Firestore: live sync" src="https://img.shields.io/badge/Cloud%20Firestore-live%20sync-FFA000?logo=firebase&logoColor=white" />
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-green" />
 </p>
 
@@ -57,7 +59,7 @@ So the log says **"Delivery delayed — supplier caused it."** Nobody saw that. 
 | **Unknown is a state, not a guess** | Where no note says why something happened, the thread frays: **Why the crew waited: Unknown**. |
 | **The photo waits for Gemini** | The board photo `P1` is saved offline and read by Gemini when signal returns: "Bay B — delivery pending", no date, so it records the wording, never the time. |
 | **A valid ID is not support** | Attach a note to a claim and it opens beside it. Dana marks it *Supports* or *Doesn't support*; a real but irrelevant note sends the cause back to Unknown. |
-| **The manager checks it anywhere** | Sam opens the approved revision in Chrome, asks his own questions (answered by Gemini Nano in the browser), asks Dana for a missing source, and drafts an owner update that only says what the record supports. |
+| **The manager checks it anywhere** | Sam opens the approved revision in Chrome, asks his own questions (Gemini Nano in the browser when Chrome has it, Gemini otherwise), asks Dana for a missing source, and drafts an owner update that only says what the record supports. |
 
 ## Hybrid inference: each route has a reason
 
@@ -86,7 +88,7 @@ flowchart LR
     G1 --> CK
     CK --> RV["Dana reviews each line<br/>beside its source"]
   end
-  RV -->|"approved revision"| FS[("Firestore<br/>append-only revisions<br/>source requests")]
+  RV -->|"publish approved revision<br/>revisions/n + latestRevision"| FS[("Cloud Firestore<br/>records/{id}<br/>revisions/1, 2, … append-only<br/>requests/ open → answered")]
   subgraph WEB["Sam's browser · Chrome"]
     direction TB
     PG["Record page<br/>live updates"] --> Q{{"PREFER_ON_DEVICE"}}
@@ -95,14 +97,61 @@ flowchart LR
     PG --> OU{{"ONLY_IN_CLOUD"}}
     OU --> G3["Gemini<br/>owner update"]
   end
-  FS -->|"live"| PG
-  PG -->|"Ask Dana for a source"| FS
-  FS -.->|"request"| RV
+  FS -->|"onSnapshot: new revision<br/>appears live"| PG
+  PG -->|"Ask Dana for a source<br/>add requests/{id}"| FS
+  FS -.->|"snapshot listener:<br/>request appears on the phone"| RV
+  classDef dev fill:#e3f4ec,stroke:#0e7c5a,color:#0b3d2c
+  classDef cloud fill:#e8eafd,stroke:#4052d6,color:#1c2470
+  classDef store fill:#fff4d6,stroke:#c98a00,color:#3d2a00
+  class AFM,NANO dev
+  class G1,G2,G3 cloud
+  class FS store
 ```
 
 - **iOS app** (SwiftUI, iOS 26): keeps the working record on the phone (notes, photo, draft). Only approved revisions leave it.
-- **Firebase**: AI Logic for every model call, **App Check** on every request, **Firestore** for append-only revisions and source requests, anonymous **Auth** for writes, **Hosting** for the web app.
+- **Firebase**: AI Logic for every model call, **Cloud Firestore** to sync the approved record and source requests between the two devices, **App Check** on every request, **Remote Config** to pick the cloud model without an app release, anonymous **Auth** for writes, **Hosting** for the web app.
 - **Web app** (TypeScript + Vite): opens the latest approved revision live, announces new revisions as they arrive.
+
+## Sync: one record, iPhone ↔ Firestore ↔ Chrome
+
+Hybrid inference decides **where a model runs**. Firestore decides **what crosses between devices**: only what Dana approved, and only what Sam asks for. Nothing is polled and nothing is refreshed by hand; both sides listen.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant P as Dana's iPhone<br/>working record (local)
+  participant F as Cloud Firestore<br/>records/bay-b-tuesday
+  participant W as Sam's Chrome<br/>record page
+  Note over P: Notes, photo and draft stay on the phone.<br/>Drafting works with no signal.
+  P->>F: Publish: write revisions/1<br/>(entries, sources, cause, routes, checks)
+  P->>F: Move the pointer: latestRevision = 1
+  F-->>W: onSnapshot(record) fires → read revisions/1
+  Note over W: The approved record, live. No refresh.
+  W->>F: "Ask Dana for a source" → add requests/{id}<br/>status: open
+  F-->>P: Snapshot listener fires → the request<br/>appears on the cause line and in Review
+  Note over P: Dana reviews N3 (doesn't support),<br/>adds N4 (supplier reported)
+  P->>F: Publish: write revisions/2 · latestRevision = 2
+  P->>F: requests/{id}: status answered,<br/>answeredInRevision 2
+  F-->>W: Snapshot fires → "Revision 2 just arrived from<br/>Dana's iPhone" · "answers your request"
+  Note over F: Security rules: revisions can be created, never<br/>updated or deleted. Writes need sign-in.
+```
+
+**What lives where**
+
+| Data | Where | Who writes | Rule |
+|---|---|---|---|
+| Notes, board photo, working draft, review marks | **On the iPhone only** | Dana | Never synced. Drafting and review work offline. |
+| `records/{id}` | Firestore | iPhone at publish | A small header (`title`, `latestRevision`, `updatedAt`); only those keys are allowed. The web page listens to this one document. |
+| `records/{id}/revisions/{n}` | Firestore | iPhone at publish | **Append-only**: create allowed, update and delete denied. Holds entries, sources (the photo downscaled to stay under Firestore's 1 MiB document limit), cause state, the routes each AI call took, and the checks. |
+| `records/{id}/requests/{id}` | Firestore | Chrome creates, iPhone answers | Created only as `status: open` with a short `ask` (< 200 chars); the phone may change only `status` and `answeredInRevision`. |
+
+**Why it is built this way**
+
+- **A revision never changes.** "What did the log say on Tuesday?" has one answer. A correction is revision 2, and Sam sees both the change and the request it answers.
+- **One pointer, one listener.** The iPhone writes the revision first, then moves `latestRevision`. The page listens to the record document and reads the revision it points to, so it never shows a half-published log.
+- **The owner update is written only from a synced, approved revision.** The cloud model never sees Dana's working notes.
+- **Requests close the loop.** "Ask Dana for a source" appears on the cause line on Dana's phone as soon as its listener fires; the next revision marks it answered and the page says so.
+- **Rules, not trust.** Reads are open to anyone with the link (the manager, a judge); every write needs an anonymous Auth session, and App Check attests the app on both devices. See [`firestore.rules`](firestore.rules).
 
 ## The model drafts. Code checks every source ID. A person decides what's true.
 
@@ -133,12 +182,16 @@ sequenceDiagram
 - A cause with no source is forced to Unknown, and Approve stays blocked until an attached source has been reviewed.
 - Source links are built from stored records, never from model output.
 
-## Where Firebase AI Logic is called
+## Where Firebase is called
 
 | File | What it does |
 |---|---|
 | [`ios/DayThread/AI/AIService.swift`](ios/DayThread/AI/AIService.swift) | `HybridModel(primary: SystemLanguageModel.default, secondary: gemini)` for drafts and questions; the photo through the same hybrid session, with a cloud-model fallback; availability reasons from the SDK |
 | [`web/src/ai.ts`](web/src/ai.ts) | Two models: `PREFER_ON_DEVICE` for questions, `ONLY_IN_CLOUD` for the owner update; per-call `inferenceSource` and latency |
+| [`ios/DayThread/Model/RecordCloud.swift`](ios/DayThread/Model/RecordCloud.swift) | Firestore on the phone: publish a revision, move the pointer, mark requests answered; snapshot listener on `requests` |
+| [`web/src/record.ts`](web/src/record.ts) | Firestore in the browser: `onSnapshot` on the record, read the revision it points to, add a source request |
+| [`firestore.rules`](firestore.rules) | Append-only revisions, request shape and allowed updates |
+| [`ios/DayThread/App/Config.swift`](ios/DayThread/App/Config.swift) · [`web/src/config.ts`](web/src/config.ts) | Remote Config: the cloud model name (`cloud_model`), changed without an app release |
 | [`ios/DayThreadCore/Sources/DayThreadCore/Rules.swift`](ios/DayThreadCore/Sources/DayThreadCore/Rules.swift) · [`web/src/rules.ts`](web/src/rules.ts) | The shared source rules: prompts, the line parser, the ID check, cause states, revision checks |
 
 ## Run it
@@ -168,7 +221,7 @@ ios/
 web/
   src/                  record page, hybrid AI, shared rules
   test/                 rule tests (Vitest)
-firestore.rules         append-only revisions, source requests
+firestore.rules         sync rules: append-only revisions, source requests
 docs/                   setup guide, diagrams, screenshots
 ```
 

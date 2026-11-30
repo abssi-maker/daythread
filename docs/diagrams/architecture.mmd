@@ -8,7 +8,7 @@ flowchart LR
     G1 --> CK
     CK --> RV["Dana reviews each line<br/>beside its source"]
   end
-  RV -->|"approved revision"| FS[("Firestore<br/>append-only revisions<br/>source requests")]
+  RV -->|"publish approved revision<br/>revisions/n + latestRevision"| FS[("Cloud Firestore<br/>records/{id}<br/>revisions/1, 2, … append-only<br/>requests/ open → answered")]
   subgraph WEB["Sam's browser · Chrome"]
     direction TB
     PG["Record page<br/>live updates"] --> Q{{"PREFER_ON_DEVICE"}}
@@ -17,12 +17,12 @@ flowchart LR
     PG --> OU{{"ONLY_IN_CLOUD"}}
     OU --> G3["Gemini<br/>owner update"]
   end
-  FS -->|"live"| PG
-  PG -->|"Ask Dana for a source"| FS
-  FS -.->|"request"| RV
+  FS -->|"onSnapshot: new revision<br/>appears live"| PG
+  PG -->|"Ask Dana for a source<br/>add requests/{id}"| FS
+  FS -.->|"snapshot listener:<br/>request appears on the phone"| RV
   classDef dev fill:#e3f4ec,stroke:#0e7c5a,color:#0b3d2c
   classDef cloud fill:#e8eafd,stroke:#4052d6,color:#1c2470
-  classDef store fill:#f4f2ec,stroke:#8a8780,color:#222
+  classDef store fill:#fff4d6,stroke:#c98a00,color:#3d2a00
   class AFM,NANO dev
   class G1,G2,G3 cloud
   class FS store

@@ -1,0 +1,17 @@
+sequenceDiagram
+  autonumber
+  participant P as Dana's iPhone<br/>working record (local)
+  participant F as Cloud Firestore<br/>records/bay-b-tuesday
+  participant W as Sam's Chrome<br/>record page
+  Note over P: Notes, photo and draft stay on the phone.<br/>Drafting works with no signal.
+  P->>F: Publish: write revisions/1<br/>(entries, sources, cause, routes, checks)
+  P->>F: Move the pointer: latestRevision = 1
+  F-->>W: onSnapshot(record) fires → read revisions/1
+  Note over W: The approved record, live. No refresh.
+  W->>F: "Ask Dana for a source" → add requests/{id}<br/>status: open
+  F-->>P: Snapshot listener fires → the request<br/>appears on the cause line and in Review
+  Note over P: Dana reviews N3 (doesn't support),<br/>adds N4 (supplier reported)
+  P->>F: Publish: write revisions/2 · latestRevision = 2
+  P->>F: requests/{id}: status answered,<br/>answeredInRevision 2
+  F-->>W: Snapshot fires → "Revision 2 just arrived from<br/>Dana's iPhone" · "answers your request"
+  Note over F: Security rules: revisions can be created, never<br/>updated or deleted. Writes need sign-in.
